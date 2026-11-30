@@ -244,6 +244,129 @@ test("before_agent_start reads the correct message field from the Pi 1.2.0 event
   }
 });
 
+test("dual hook activation keeps /skill: pass-through while injecting triggerable candidates", async () => {
+  const cwd = await makeSkillProject({ withPolicy: false });
+  const home = await mkdtemp(join(tmpdir(), "shiori-home-test-"));
+  const previousHome = process.env.HOME;
+  const previousUserProfile = process.env.USERPROFILE;
+  // Keep discovery out of the user's global skill root so the inventory is
+  // exactly the two fixtures below on Unix and Windows.
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+
+  const { commands, events, tools } = registerExtension();
+  try {
+    const releaseSkillDir = join(cwd, ".pi", "skills", "release-helper");
+    await mkdir(releaseSkillDir, { recursive: true });
+    await writeFile(
+      join(releaseSkillDir, "SKILL.md"),
+      [
+        "---",
+        "name: release-helper",
+        "description: Prepares release notes for a new version",
+        "---",
+        "# Release Helper",
+        "Use this skill for release notes work.",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    await writeFile(
+      join(cwd, ".pi", "skill-shiori.yml"),
+      [
+        "zeroCatalog:",
+        "  enabled: true",
+        "alwaysVisible: []",
+        "defaults:",
+        "  activation: explicit",
+        "candidateInjection:",
+        "  maxCandidates: 3",
+        "  minScore: 0.5",
+        "skills:",
+        "  auth-helper:",
+        "    activation: explicit",
+        "  release-helper:",
+        "    activation: triggerable",
+        "    triggers:",
+        "      include:",
+        "        - release notes",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const ctx = makeCommandContext(cwd);
+    await events.get("session_start")({}, ctx);
+
+    // Input hook: an explicit /skill: request passes through untouched and is
+    // counted, while an ordinary prompt is not.
+    const input = events.get("input");
+    assert.deepEqual(await input({ text: "/skill:auth-helper" }), { action: "continue" });
+    assert.deepEqual(await input({ text: "auth login" }), { action: "continue" });
+
+    await commands.get("shiori:stats").handler("", ctx);
+    const afterInput = readStatsPayload(ctx.notifications.at(-1).message);
+    assert.equal(afterInput.explicitInvocationCount, 1, "only the /skill: input increments the explicit counter");
+
+    // before_agent_start hook: same session, candidate injection for a prompt
+    // that only matches the triggerable skill.
+    const catalog = [
+      "<available_skills>",
+      "  <skill>",
+      "    <name>auth-helper</name>",
+      "    <description>Helps with auth login flows</description>",
+      "  </skill>",
+      "  <skill>",
+      "    <name>release-helper</name>",
+      "    <description>Prepares release notes for a new version</description>",
+      "  </skill>",
+      "</available_skills>",
+    ].join("\n");
+    const result = await events.get("before_agent_start")({
+      messageType: "user",
+      prompt: "release notes for the next version",
+      images: [],
+      systemPrompt: catalog,
+    }, ctx);
+
+    assert.doesNotMatch(result.systemPrompt, /<available_skills>/);
+    assert.match(result.systemPrompt, /Normal Skill Catalog hidden by Pi Skill Shiori\./);
+
+    const candidateSection = result.systemPrompt.slice(
+      result.systemPrompt.indexOf("## Pi Skill Shiori Candidates"),
+    );
+    assert.match(candidateSection, /- release-helper \[trigger\]: Prepares release notes/);
+    assert.doesNotMatch(candidateSection, /auth-helper/, "explicit skills stay out of candidate injection");
+
+    // The explicitly requested skill is loadable even though it was never
+    // offered as a candidate: explicit pass-through never depends on the
+    // triggerable candidate filter.
+    const loaded = await tools.get("shiori_load_skill").execute(
+      "call-1",
+      { skill: "auth-helper" },
+      undefined,
+      undefined,
+      ctx,
+    );
+    assert.equal(loaded.details.skill, "auth-helper");
+    assert.match(loaded.content[0].text, /Use this skill for auth login work\./);
+
+    await commands.get("shiori:stats").handler("", ctx);
+    const afterAgentStart = readStatsPayload(ctx.notifications.at(-1).message);
+    assert.equal(afterAgentStart.explicitInvocationCount, 1, "candidate injection must not change the explicit counter");
+    assert.equal(afterAgentStart.candidateHitCount, 1);
+    assert.equal(afterAgentStart.zeroCandidateCount, 0);
+    assert.equal(afterAgentStart.suppressionStatus, "suppressed");
+    assert.equal(afterAgentStart.loadedSkillCount, 1);
+    assert.deepEqual(afterAgentStart.policyWarnings, undefined);
+  } finally {
+    process.env.HOME = previousHome;
+    process.env.USERPROFILE = previousUserProfile;
+    await cleanup(cwd, events);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("shiori:recommend reads query from UI input and queues the recommendation flow", async () => {
   const cwd = await makeSkillProject();
   const { commands, events, sentUserMessages } = registerExtension();

@@ -66,7 +66,7 @@ semver classification. Patches default to `patch`; `none` means no package publi
 | # | Slice | Bump | Status |
 |---|---|---|---|
 | 4 | Harden catalog boundary detection and add boundary tests (reduce `failed-pattern-not-found`) | patch | planned |
-| 5 | Integration test for Dual Hook Activation (input-hook explicit pass-through + `before_agent_start` candidate injection) | none | planned |
+| 5 | Integration test for Dual Hook Activation (input-hook explicit pass-through + `before_agent_start` candidate injection) | none | done |
 
 ### Month 3 — Speed and token efficiency
 
@@ -86,6 +86,8 @@ Dual Hook Activation is the core discovery path and must be covered end to end:
 
 The Month 2 integration test asserts both paths together (explicit load still works while
 triggerable candidates are injected) so a regression in one hook surfaces immediately.
+It lives in `tests/commands.test.mjs` ("dual hook activation keeps `/skill:` pass-through
+while injecting triggerable candidates").
 
 ## Template compliance checklist
 
