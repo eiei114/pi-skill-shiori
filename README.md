@@ -36,6 +36,16 @@ Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with m
 
 ## Install
 
+These commands are for Pi. CI runs `npm run smoke:pi` to check that Shiori
+loads and runs in the pinned Pi host; it does not verify other hosts or test
+every install method listed below.
+
+Shiori imports `Text` from `@earendil-works/pi-tui` when its entrypoint loads,
+even though it only uses `Text` to render tool results. If a host cannot resolve
+that module, Shiori can fail to load before it registers any tools, commands,
+or hooks such as `before_agent_start`. See the open [OMP installation report
+(#106)](https://github.com/eiei114/pi-skill-shiori/issues/106).
+
 ### Global install from npm
 
 ```bash
