@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.23] - 2026-12-03
+
+### Fixed
+
+- Validate `zeroCatalog.enabled` as a YAML boolean while loading the policy. A non-boolean value such as a quoted `"false"`, `[]`, or `0` used to be truthy-coerced, which enabled catalog suppression against what the policy file said and reported nothing. Rejected values now fall back to the built-in `false` with a `zeroCatalog.enabled: expected a YAML boolean, got …; using false` entry under `policyWarnings` in `/shiori:doctor` and `/shiori:stats`, and `docs/usage.md` lists the field among the validated policy values.
+
 ## [0.6.22] - 2026-11-21
 
 ### Added
