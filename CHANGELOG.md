@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.24] - 2026-12-03
+
+### Fixed
+
+- Keep the previous skill index open when an inventory refresh fails. `refreshSkillInventory` closed the previous index before it discovered skills, so a scan that rejected (a skill root removed or unreadable between refreshes, `ENOTDIR`, permissions, an FTS cache directory that cannot be created) left the module holding an index whose SQLite handle was gone. `ensureIndex()` then saw an unchanged policy signature and fingerprint, returned that closed index, and every `search()` swallowed the `database is not open` error, so `/shiori:recommend` and `before_agent_start` injection silently reported "No matching skills" until `/shiori:reload`. The previous index is now closed only after the replacement is built, and a failed refresh keeps the live index and fingerprint, warns once per session through `ctx.ui.notify` (`Pi Skill Shiori: inventory refresh failed; keeping the previous index — …`), and re-arms the warning after the next successful refresh. `session_shutdown` remains the only place that closes an index without a replacement.
+
 ## [0.6.23] - 2026-12-03
 
 ### Fixed
