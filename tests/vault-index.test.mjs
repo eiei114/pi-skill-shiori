@@ -100,6 +100,92 @@ test("refreshSkillInventory rebuilds after local skill changes", async (t) => {
   refreshed.index.close?.();
 });
 
+/**
+ * Simulate a scan that rejects. Real failures come from a skill root that
+ * becomes unreadable between refreshes (`EACCES`, `ENOTDIR`), which
+ * `findSkillFiles` only surfaces for a user the kernel actually denies, so the
+ * rejection is injected where the roots are read from the policy. The contract
+ * under test is the same either way: the index being replaced stays open until
+ * a replacement exists.
+ */
+function policyWithFailingScan(policy, message) {
+  return {
+    ...policy,
+    inventory: {
+      ...policy.inventory,
+      get roots() {
+        throw new Error(message);
+      },
+    },
+  };
+}
+
+test("refreshSkillInventory keeps the previous index open when a scan fails", async (t) => {
+  const root = await vaultFixture(t, "shiori-vault-keep-open-");
+  const skillDir = join(root, ".pi", "skills", "keep-open");
+  await mkdir(skillDir, { recursive: true });
+  await writeFile(
+    join(skillDir, "SKILL.md"),
+    "---\nname: keep-open\ndescription: Survives a failing inventory scan\n---\n# Keep Open\n",
+    "utf8",
+  );
+
+  const policy = await loadPolicy(root);
+  const { index } = await refreshSkillInventory(root, policy);
+  assert.equal(index.retrievalBackend, "sqlite-fts", "fixture expects the SQLite backend");
+
+  const closeCalls = [];
+  const realClose = index.close.bind(index);
+  index.close = () => {
+    closeCalls.push("close");
+    realClose();
+  };
+  const search = () => index.search("failing inventory scan", 5).map((skill) => skill.name);
+  const hitsBefore = search();
+  assert.ok(hitsBefore.includes("keep-open"), "the fixture skill is searchable before the failure");
+
+  await assert.rejects(
+    refreshSkillInventory(root, policyWithFailingScan(policy, "EACCES: permission denied, scandir"), index),
+    /EACCES: permission denied, scandir/,
+  );
+
+  assert.deepEqual(closeCalls, [], "a failed refresh must not close the index it was replacing");
+  // A closed SQLite handle makes search() swallow the error and return [].
+  assert.deepEqual(search(), hitsBefore, "the kept index still returns its previous results");
+
+  index.close();
+});
+
+test("refreshSkillInventory keeps a token-match index when a scan fails", async (t) => {
+  const root = await vaultFixture(t, "shiori-vault-token-match-");
+  const skillDir = join(root, ".pi", "skills", "keep-open");
+  await mkdir(skillDir, { recursive: true });
+  await writeFile(join(skillDir, "SKILL.md"), "---\nname: keep-open\ndescription: fallback\n---\n", "utf8");
+  // A regular file where the FTS cache directory belongs makes buildSkillIndex
+  // fall back to token-match, whose close() is a no-op.
+  await writeFile(join(root, ".pi", "cache"), "not a directory\n", "utf8");
+
+  const policy = await loadPolicy(root);
+  const { index } = await refreshSkillInventory(root, policy);
+  assert.equal(index.retrievalBackend, "token-match");
+
+  let closeCalls = 0;
+  index.close = () => {
+    closeCalls += 1;
+  };
+
+  await assert.rejects(
+    refreshSkillInventory(root, policyWithFailingScan(policy, "ENOTDIR: not a directory"), index),
+    /ENOTDIR: not a directory/,
+  );
+
+  assert.equal(closeCalls, 0, "a failed refresh must not close the fallback index either");
+  assert.ok(
+    index.skills.some((skill) => skill.name === "keep-open"),
+    "the kept index still carries its skills",
+  );
+});
+
 test("refreshed inventory keeps policy-aware description-first retrieval", async (t) => {
   const root = await vaultFixture(t, "shiori-vault-retrieval-");
   const skillDir = join(root, ".pi", "skills", "vault-search");

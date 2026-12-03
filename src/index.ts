@@ -1,9 +1,10 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { writeFile } from "node:fs/promises";
 import { evaluateAlwaysVisible, formatAlwaysVisibleDiagnostics } from "./always-visible.js";
 import { findDuplicates, formatInventoryRoots, isAutoRefreshEnabled, isInventoryStale, refreshSkillInventory } from "./inventory.js";
+import type { SkillInventory } from "./inventory.js";
 import type { SkillIndex } from "./indexer.js";
 import { loadRecommendedSkills, loadSkillContent } from "./load-skills.js";
 import { formatPlanningKickoffMessage, isPlanningIntent } from "./planning-kickoff.js";
@@ -30,6 +31,9 @@ interface ShioriLoadDetails {
   loadedAt: string;
 }
 
+/** Narrow slice of the Pi UI context used to report a failed inventory refresh. */
+type InventoryNotifier = Pick<ExtensionUIContext, "notify">;
+
 const SHIORI_CODE_MARKER = "prompt-boundary-v3";
 const LOADED_EXTENSION_SOURCE = captureLoadedExtensionSource(import.meta.url);
 const RECOMMEND_MAX_CANDIDATES = 5;
@@ -49,16 +53,27 @@ export default function piSkillShiori(
   let loadedPolicy: LoadedPolicy | undefined;
   let policyWarnings: string[] = [];
   let warnedAlwaysVisibleMissing = new Set<string>();
+  let warnedInventoryRefreshFailed = false;
   const stats = createStats();
   const recommendationFeedback = createRecommendationFeedback();
 
-  async function reload(cwd: string, currentPolicy?: LoadedPolicy): Promise<SkillIndex> {
+  async function reload(cwd: string, currentPolicy?: LoadedPolicy, ui?: InventoryNotifier): Promise<SkillIndex> {
     currentPolicy ??= await loadPolicyWithSource(cwd);
     const policy = currentPolicy.policy;
-    const inventory = await measureTiming(
-      stats.timing.inventoryRefresh,
-      () => refreshSkillInventory(cwd, policy, index),
-    );
+    let inventory: SkillInventory;
+    try {
+      inventory = await measureTiming(
+        stats.timing.inventoryRefresh,
+        () => refreshSkillInventory(cwd, policy, index),
+      );
+    } catch (error) {
+      // A failed scan must not cost the index that is already open: keep it and
+      // its fingerprint so the next search still works, and report it once.
+      if (!index || !inventoryFingerprint) throw error;
+      warnInventoryRefreshFailed(ui, error);
+      return index;
+    }
+    warnedInventoryRefreshFailed = false;
     index = inventory.index;
     inventoryFingerprint = inventory.fingerprint;
     inventoryRoots = inventory.roots;
@@ -73,15 +88,15 @@ export default function piSkillShiori(
     return index;
   }
 
-  async function ensureIndex(cwd: string): Promise<SkillIndex> {
+  async function ensureIndex(cwd: string, ui?: InventoryNotifier): Promise<SkillIndex> {
     if (!index || !inventoryFingerprint) {
-      return reload(cwd);
+      return reload(cwd, undefined, ui);
     }
 
     const currentPolicy = await loadPolicyWithSource(cwd);
     if (!loadedPolicy || loadedPolicySignature(currentPolicy) !== loadedPolicySignature(loadedPolicy)) {
       stats.inventoryAutoRefreshCount += 1;
-      return reload(cwd, currentPolicy);
+      return reload(cwd, currentPolicy, ui);
     }
 
     const policy = currentPolicy.policy;
@@ -91,12 +106,31 @@ export default function piSkillShiori(
       return index;
     }
 
-    if (await isInventoryStale(cwd, policy, inventoryFingerprint)) {
+    let stale: boolean;
+    try {
+      stale = await isInventoryStale(cwd, policy, inventoryFingerprint);
+    } catch (error) {
+      warnInventoryRefreshFailed(ui, error);
+      return index;
+    }
+
+    if (stale) {
       stats.inventoryAutoRefreshCount += 1;
-      return reload(cwd, currentPolicy);
+      return reload(cwd, currentPolicy, ui);
     }
 
     return index;
+  }
+
+  /** Report a failed refresh once per session; a successful refresh re-arms it. */
+  function warnInventoryRefreshFailed(ui: InventoryNotifier | undefined, error: unknown): void {
+    if (warnedInventoryRefreshFailed) return;
+    warnedInventoryRefreshFailed = true;
+    const message = error instanceof Error ? error.message : String(error);
+    ui?.notify(
+      `Pi Skill Shiori: inventory refresh failed; keeping the previous index — ${message}`,
+      "warning",
+    );
   }
 
   function withRecommendLimits(current: SkillIndex) {
@@ -110,7 +144,7 @@ export default function piSkillShiori(
   }
 
   pi.on("session_start", async (_event, ctx) => {
-    await reload(ctx.cwd);
+    await reload(ctx.cwd, undefined, ctx.ui);
   });
 
   pi.on("session_shutdown", () => {
@@ -130,7 +164,7 @@ export default function piSkillShiori(
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
-    const current = await ensureIndex(ctx.cwd);
+    const current = await ensureIndex(ctx.cwd, ctx.ui);
     if (!current.policy.zeroCatalog.enabled) return;
 
     const alwaysVisible = evaluateAlwaysVisible(current.policy.alwaysVisible, current.skills);
@@ -192,7 +226,7 @@ export default function piSkillShiori(
       task: Type.String({ description: "Natural-language description of what you want to do" }),
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const current = await ensureIndex(ctx.cwd);
+      const current = await ensureIndex(ctx.cwd, ctx.ui);
       const policy = withRecommendLimits(current);
       const candidates = await measureTiming(
         stats.timing.retrieval,
@@ -244,7 +278,7 @@ export default function piSkillShiori(
       skill: Type.String({ description: "Agent Skill name to load" }),
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const current = await ensureIndex(ctx.cwd);
+      const current = await ensureIndex(ctx.cwd, ctx.ui);
       const record = findSkill(params.skill, current.skills);
       if (!record) throw new Error(`Skill not found: ${params.skill}`);
       const content = await loadSkillContent(record.path);
@@ -277,7 +311,7 @@ export default function piSkillShiori(
   pi.registerCommand("shiori:doctor", {
     description: "Show Pi Skill Shiori configuration and inventory status",
     handler: async (_args, ctx) => {
-      const current = await ensureIndex(ctx.cwd);
+      const current = await ensureIndex(ctx.cwd, ctx.ui);
       const duplicates = findDuplicates(current.skills);
       const alwaysVisible = evaluateAlwaysVisible(current.policy.alwaysVisible, current.skills);
       const extensionSource = inspectLoadedExtensionSource(loadedExtensionSource);
@@ -329,7 +363,7 @@ export default function piSkillShiori(
         target = choice;
       }
 
-      await reload(ctx.cwd);
+      await reload(ctx.cwd, undefined, ctx.ui);
       if (target === RELOAD_WITH_RUNTIME) {
         await ctx.reload();
         return;
@@ -341,7 +375,7 @@ export default function piSkillShiori(
   pi.registerCommand("shiori:recommend", {
     description: "Recommend Agent Skills for a natural-language task and queue it for the agent",
     handler: async (_args, ctx) => {
-      const current = await ensureIndex(ctx.cwd);
+      const current = await ensureIndex(ctx.cwd, ctx.ui);
       if (!ctx.hasUI) {
         ctx.ui.notify("Run /shiori:recommend in the Pi UI to enter a task description.", "warning");
         return;
@@ -472,7 +506,7 @@ export default function piSkillShiori(
   pi.registerCommand("shiori:bootstrap", {
     description: "Generate a review policy draft from discovered skill descriptions",
     handler: async (_args, ctx) => {
-      const current = await ensureIndex(ctx.cwd);
+      const current = await ensureIndex(ctx.cwd, ctx.ui);
       const draft = renderGeneratedPolicy(current.skills);
       const outputPath = getPolicyPath(ctx.cwd).replace(/\.yml$/, ".generated.yml");
       await writeFile(outputPath, draft, "utf8");

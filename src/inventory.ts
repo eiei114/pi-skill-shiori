@@ -22,13 +22,16 @@ export async function refreshSkillInventory(
   policy: ShioriPolicy,
   previous?: SkillIndex,
 ): Promise<SkillInventory> {
-  previous?.close?.();
   const roots = resolveVaultSkillRoots(cwd, policy);
   const [skills, fingerprint] = await Promise.all([
     discoverSkillsFromRoots(roots),
     computeInventoryFingerprint(roots),
   ]);
   const index = await buildSkillIndex(cwd, skills, policy);
+  // Close only once the replacement exists: a scan that rejects (a skill root
+  // removed or unreadable between refreshes) must leave the caller's live index
+  // and its SQLite handle usable.
+  previous?.close?.();
   return { index, roots, fingerprint };
 }
 
