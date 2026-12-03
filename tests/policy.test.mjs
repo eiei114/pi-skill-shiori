@@ -450,6 +450,59 @@ test("a wrongly shaped alwaysVisible list falls back to the default allowlist an
 for (const { name, yaml, normalized, warnings } of [
   {
     name: "quoted false",
+    yaml: 'zeroCatalog:\n  enabled: "false"\n',
+    normalized: false,
+    warnings: ['zeroCatalog.enabled: expected a YAML boolean, got "false"; using false'],
+  },
+  {
+    name: "an array",
+    yaml: "zeroCatalog:\n  enabled: []\n",
+    normalized: false,
+    warnings: ["zeroCatalog.enabled: expected a YAML boolean, got an array; using false"],
+  },
+  {
+    name: "zero",
+    yaml: "zeroCatalog:\n  enabled: 0\n",
+    normalized: false,
+    warnings: ["zeroCatalog.enabled: expected a YAML boolean, got 0; using false"],
+  },
+  {
+    name: "literal true",
+    yaml: "zeroCatalog:\n  enabled: true\n",
+    normalized: true,
+    warnings: undefined,
+  },
+  {
+    name: "literal false",
+    yaml: "zeroCatalog:\n  enabled: false\n",
+    normalized: false,
+    warnings: undefined,
+  },
+  {
+    name: "omitted setting",
+    yaml: "zeroCatalog: {}\n",
+    normalized: false,
+    warnings: undefined,
+  },
+]) {
+  test(`zeroCatalog.enabled policy handles ${name}`, async () => {
+    const { cwd, globalPolicyPath } = await makePolicyFixture();
+    try {
+      await writeProjectPolicy(cwd, yaml);
+
+      const loaded = await loadPolicyWithSource(cwd, { globalPolicyPath });
+
+      assert.equal(loaded.policy.zeroCatalog.enabled, normalized);
+      assert.deepEqual(loaded.warnings, warnings);
+    } finally {
+      await cleanup(cwd);
+    }
+  });
+}
+
+for (const { name, yaml, normalized, warnings } of [
+  {
+    name: "quoted false",
     yaml: 'inventory:\n  autoRefreshOnChange: "false"\n',
     normalized: undefined,
     warnings: ['inventory.autoRefreshOnChange: expected a YAML boolean, got "false"; auto-refresh remains enabled by default'],

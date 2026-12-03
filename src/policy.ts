@@ -135,9 +135,7 @@ function normalizePolicy(document: unknown): NormalizedPolicy {
   return {
     policy: {
       zeroCatalog: {
-        // Preserve existing truthy/falsy coercion for `enabled`; section shape
-        // is reported separately above.
-        enabled: (zeroCatalogSection.enabled ?? DEFAULT_POLICY.zeroCatalog.enabled) as boolean,
+        enabled: readZeroCatalogEnabled(zeroCatalogSection, warnings),
       },
       defaults: {
         activation: readDefaultActivation(defaultsSection, warnings),
@@ -171,6 +169,17 @@ function readPolicySection(
     warnings.push(`${name}: expected a mapping, got ${describeKind(value)}; using built-in defaults`);
   }
   return {};
+}
+
+function readZeroCatalogEnabled(section: Record<string, unknown>, warnings: string[]): boolean {
+  const fallback = DEFAULT_POLICY.zeroCatalog.enabled;
+  const value = section.enabled;
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === "boolean") return value;
+  // A truthy non-boolean (e.g. a quoted "false") used to silently enable
+  // suppression; reject it so the catalog stays and the typo is reported.
+  warnings.push(`zeroCatalog.enabled: expected a YAML boolean, got ${describeValue(value)}; using ${fallback}`);
+  return fallback;
 }
 
 function readDefaultActivation(section: Record<string, unknown>, warnings: string[]): SkillActivation {
