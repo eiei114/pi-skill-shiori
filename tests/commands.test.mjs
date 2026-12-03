@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,6 +9,12 @@ const RELOAD_INVENTORY_ONLY = "Shiori inventory only";
 const RELOAD_WITH_RUNTIME = "Shiori inventory + Pi runtime resources";
 const RECOMMEND_QUEUE_TASK = "Pre-load matches and queue task for agent";
 const RECOMMEND_REVIEW_ONLY = "Review recommendations only";
+// Simulating an unreadable skill root needs a user the kernel actually denies:
+// root bypasses directory permissions and Windows ignores the mode bits.
+const UNREADABLE_SKILL_ROOT_SKIP =
+  process.getuid?.() === 0 || process.platform === "win32"
+    ? "requires a non-root POSIX user to simulate an unreadable skill root"
+    : false;
 
 test("shiori:reload uses UI selection instead of --runtime args", async () => {
   const cwd = await makeSkillProject();
@@ -87,6 +93,87 @@ test("inventory auto-refresh opt-out keeps new skills hidden until shiori:reload
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    await cleanup(cwd, events);
+  }
+});
+
+test("a failing inventory refresh keeps the previous index and warns once", { skip: UNREADABLE_SKILL_ROOT_SKIP }, async () => {
+  const cwd = await makeSkillProject();
+  const { commands, events } = registerExtension();
+  const ctx = makeCommandContext(cwd, {
+    inputs: ["auth login", "auth login"],
+    selects: [RECOMMEND_REVIEW_ONLY, "Done", RECOMMEND_REVIEW_ONLY, "Done"],
+  });
+  const skillsRoot = join(cwd, ".pi", "skills");
+  const policyPath = join(cwd, ".pi", "skill-shiori.yml");
+  const refreshWarnings = () =>
+    ctx.notifications.filter(({ message }) => /inventory refresh failed; keeping the previous index/.test(message));
+  const recommendations = () =>
+    ctx.notifications.filter(({ message }) => /^Matched \d+ skill\(s\):/.test(message)).map(({ message }) => message);
+  const recommend = commands.get("shiori:recommend").handler;
+  const doctor = commands.get("shiori:doctor").handler;
+
+  try {
+    await events.get("session_start")({}, ctx);
+    await recommend("", ctx);
+    const matchesBeforeFailure = recommendations();
+    assert.equal(matchesBeforeFailure.length, 1);
+
+    // A policy edit plus an unreadable skill root makes the next refresh reject
+    // inside discovery, the way a root that loses its permissions mid-session does.
+    await writeFile(
+      policyPath,
+      [
+        "defaults:",
+        "  activation: explicit",
+        "candidateInjection:",
+        "  maxCandidates: 3",
+        "  minScore: 0.4",
+        "skills:",
+        "  auth-helper:",
+        "    activation: triggerable",
+        "    triggers:",
+        "      include:",
+        "        - auth",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    await chmod(skillsRoot, 0o000);
+    try {
+      await doctor("", ctx);
+      assert.equal(refreshWarnings().length, 1, "the first failed refresh warns once");
+      assert.equal(refreshWarnings()[0].level, "warning");
+      assert.match(refreshWarnings()[0].message, /EACCES: permission denied/);
+      assert.match(ctx.notifications.at(-1).message, /^skills: 1$/m, "doctor reports the kept index");
+
+      await doctor("", ctx);
+      assert.equal(refreshWarnings().length, 1, "an identical failure does not repeat the warning");
+      assert.match(ctx.notifications.at(-1).message, /^skills: 1$/m);
+
+      await recommend("", ctx);
+      assert.deepEqual(
+        recommendations(),
+        [...matchesBeforeFailure, ...matchesBeforeFailure],
+        "the kept index still recommends the same skills",
+      );
+    } finally {
+      await chmod(skillsRoot, 0o755);
+    }
+
+    // The next successful refresh re-arms the warning for a later failure.
+    await doctor("", ctx);
+    assert.equal(refreshWarnings().length, 1, "a successful refresh does not warn");
+    assert.match(ctx.notifications.at(-1).message, /^skills: 1$/m);
+
+    await chmod(skillsRoot, 0o000);
+    try {
+      await doctor("", ctx);
+      assert.equal(refreshWarnings().length, 2, "a later failure warns again after a successful refresh");
+    } finally {
+      await chmod(skillsRoot, 0o755);
+    }
+  } finally {
     await cleanup(cwd, events);
   }
 });

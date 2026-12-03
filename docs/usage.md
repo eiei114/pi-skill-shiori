@@ -31,6 +31,7 @@ Refresh behavior:
 - **Session start** builds the initial inventory and SQLite FTS index.
 - **Auto-refresh** (default) rescans roots before retrieval when any `SKILL.md` path changes. This is a directory walk only; it rebuilds the FTS index when the fingerprint changes.
 - **Manual refresh** via `/shiori:reload` always rebuilds the inventory and FTS index immediately.
+- **Failed refresh** keeps the previous index usable. If discovery or fingerprinting rejects (a skill root removed or unreadable between scans, `ENOTDIR`, permissions), Shiori keeps the current inventory and reports `Pi Skill Shiori: inventory refresh failed; keeping the previous index — <message>` once per session through the Pi warning channel; a later successful refresh re-arms the warning. Closing an index without a replacement happens only at session shutdown.
 - Disable auto-refresh when you prefer a fixed snapshot:
 
 ```yaml
