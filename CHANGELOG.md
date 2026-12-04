@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.27] - 2026-12-04
+
+### Fixed
+
+- Create the project `.pi/` directory before `/shiori:bootstrap` writes its draft. The handler called `writeFile` on `<cwd>/.pi/skill-shiori.generated.yml` directly, and `writeFile` does not create parent directories, so a project with no `.pi/` yet rejected with the raw `ENOENT: no such file or directory, open '<cwd>/.pi/skill-shiori.generated.yml'` — the state README "Quick start" produces when step 4 runs before step 2, and the state any project is in when `buildSkillIndex` falls back to `token-match` without creating `.pi/cache/skill-shiori`. The handler now `mkdir`s the draft's parent with `{ recursive: true }` (the shape `pi-skill-playbook`'s `writeJsonFile` uses) and runs inside a `try` that notifies `Pi Skill Shiori: bootstrap failed; no draft written — <reason>` as a warning, so an unwritable target degrades like the other Shiori handlers instead of surfacing a filesystem stack and ending the command. The success path still writes `<cwd>/.pi/skill-shiori.generated.yml` and notifies `Generated <path>`; `renderGeneratedPolicy`, policy-loading precedence and `/shiori:reload` are unchanged. Tests cover a temp cwd whose `.pi/` is missing (complete draft, no raw fs error text) and a draft target that cannot be written, and README plus `docs/usage.md` state that bootstrap creates `.pi/` when the project has none.
+
 ## [0.6.26] - 2026-12-04
 
 ### Added

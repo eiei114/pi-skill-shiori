@@ -115,7 +115,7 @@ Generate a starter policy from discovered skills:
 /shiori:bootstrap
 ```
 
-This writes `.pi/skill-shiori.generated.yml` next to your project policy. Review the draft, copy the sections you want into `.pi/skill-shiori.yml`, then run `/shiori:reload`.
+This writes `.pi/skill-shiori.generated.yml` next to your project policy, creating `.pi/` when your project does not have one yet. Review the draft, copy the sections you want into `.pi/skill-shiori.yml`, then run `/shiori:reload`. When the draft cannot be written at all, `/shiori:bootstrap` reports the reason as a warning and keeps the session running instead of failing with a raw filesystem error.
 
 ## Suppression statuses
 
