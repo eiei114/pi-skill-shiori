@@ -812,3 +812,83 @@ test("a skill deleted after indexing is skipped while the readable matches still
     await cleanup(cwd, events);
   }
 });
+
+test("shiori:doctor names configured inventory roots that contributed no skills", async () => {
+  const cwd = await makeSkillProject();
+  const { commands, events } = registerExtension();
+  const { HOME, USERPROFILE } = process.env;
+  try {
+    // Keep discovery out of the user's global skill root on Unix and Windows.
+    const home = join(cwd, "home");
+    await mkdir(home);
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    // The common misconfiguration: a root that exists but holds no SKILL.md,
+    // plus one that does not exist at all.
+    await mkdir(join(cwd, "custom-skills"), { recursive: true });
+    await writeFile(
+      join(cwd, ".pi", "skill-shiori.yml"),
+      "inventory:\n  roots:\n    - custom-skills\n    - typo-skills\n",
+      "utf8",
+    );
+
+    const ctx = makeCommandContext(cwd);
+    await commands.get("shiori:doctor").handler("", ctx);
+    const message = ctx.notifications.at(-1).message;
+
+    const piRoot = join(cwd, ".pi", "skills");
+    const customRoot = join(cwd, "custom-skills");
+    const typoRoot = join(cwd, "typo-skills");
+    // The existing per-root list keeps its `root (N skills)` shape.
+    assert.ok(message.includes(`  - ${piRoot} (1 skills)`), message);
+    assert.ok(message.includes(`  - ${customRoot} (0 skills)`), message);
+
+    const emptyLine = message.split("\n").find((line) => line.includes("empty roots:"));
+    assert.ok(emptyLine, message);
+    assert.ok(emptyLine.includes(`${customRoot} (0 skills)`), emptyLine);
+    assert.ok(emptyLine.includes(`${typoRoot} (0 skills)`), emptyLine);
+    assert.ok(!emptyLine.includes(piRoot), "a root that contributed skills is not called empty");
+  } finally {
+    for (const [key, value] of Object.entries({ HOME, USERPROFILE })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await cleanup(cwd, events);
+  }
+});
+
+test("shiori:doctor prints no empty-root line when every root contributes a skill", async () => {
+  const cwd = await makeSkillProject();
+  const { commands, events } = registerExtension();
+  const { HOME, USERPROFILE } = process.env;
+  try {
+    const home = join(cwd, "home");
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    // Cover all three default roots so none of them is empty.
+    for (const [dir, name, description] of [
+      [join(home, ".pi", "agent", "skills", "global-helper"), "global-helper", "Global helper for auth work"],
+      [join(cwd, ".agents", "skills", "agents-helper"), "agents-helper", "Project helper for auth work"],
+    ]) {
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, "SKILL.md"),
+        `---\nname: ${name}\ndescription: ${description}\n---\n# ${name}\n`,
+        "utf8",
+      );
+    }
+
+    const ctx = makeCommandContext(cwd);
+    await commands.get("shiori:doctor").handler("", ctx);
+    const message = ctx.notifications.at(-1).message;
+
+    assert.match(message, /^skills: 3$/m, "the fixture fills every default root");
+    assert.ok(!message.includes("empty roots:"), message);
+  } finally {
+    for (const [key, value] of Object.entries({ HOME, USERPROFILE })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await cleanup(cwd, events);
+  }
+});

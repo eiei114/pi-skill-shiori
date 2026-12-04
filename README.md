@@ -19,7 +19,7 @@ For maintenance priorities and the phased plan, see [`ROADMAP.md`](ROADMAP.md).
 
 Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with many Agent Skills where the default catalog becomes noisy and expensive. It hides the normal skill catalog when safe, recommends triggerable skills with compact summaries, and loads full `SKILL.md` bodies on demand.
 
-`0.6.25` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
+`0.6.26` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
 
 ## Features
 
@@ -27,7 +27,7 @@ Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with m
 - **Policy-based retrieval** — treats skills as explicit by default and only candidates skills marked as triggerable.
 - **Compact candidate injection** — injects short skill suggestions instead of full `SKILL.md` files.
 - **On-demand loading** — exposes `shiori_load_skill` so the model can load one selected skill body when needed.
-- **Vault-wide skill inventory** — indexes skills from project and user-global roots, with optional extra roots in policy.
+- **Vault-wide skill inventory** — indexes skills from project and user-global roots, with optional extra roots in policy, and names configured roots that contributed no skill.
 - **SQLite FTS retrieval** — indexes skill names, descriptions, and policy triggers with `node:sqlite` + FTS5, with token-match fallback.
 - **Recommendation reason badges** — compact `[trigger]`, `[description]`, and `[low match]` labels on surfaced skills.
 - **Session-local feedback metrics** — `/shiori:stats` tracks offers, loads, and follow-through without storing prompts.
@@ -49,7 +49,7 @@ or hooks such as `before_agent_start`. See the open [OMP installation report
 ### Global install from npm
 
 ```bash
-pi install npm:pi-skill-shiori@0.6.25
+pi install npm:pi-skill-shiori@0.6.26
 ```
 
 Without a version pin:
@@ -61,7 +61,7 @@ pi install npm:pi-skill-shiori
 ### Project-local install from npm
 
 ```bash
-pi install -l npm:pi-skill-shiori@0.6.25
+pi install -l npm:pi-skill-shiori@0.6.26
 ```
 
 Without a version pin:
@@ -73,7 +73,7 @@ pi install -l npm:pi-skill-shiori
 ### Install from GitHub
 
 ```bash
-pi install git:github.com/eiei114/pi-skill-shiori@v0.6.25
+pi install git:github.com/eiei114/pi-skill-shiori@v0.6.26
 pi install -l git:github.com/eiei114/pi-skill-shiori
 ```
 
@@ -104,7 +104,7 @@ Commands take no inline arguments. Details are collected after launch via Pi UI 
 
 | Command | Purpose |
 |---|---|
-| `/shiori:doctor` | Show policy path, indexed roots, inventory count, retrieval backend, suppression status, code marker, and loaded-extension source status. |
+| `/shiori:doctor` | Show policy path, indexed roots, inventory count, empty roots, retrieval backend, suppression status, code marker, and loaded-extension source status. |
 | `/shiori:bootstrap` | Generate a review draft policy from discovered skill descriptions. |
 | `/shiori:reload` | Rebuild Shiori skill inventory; optionally ask Pi to reload runtime resources. |
 | `/shiori:recommend` | Interactive recommendation flow with optional pre-load. |

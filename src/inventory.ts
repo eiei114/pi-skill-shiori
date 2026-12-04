@@ -58,4 +58,17 @@ export function formatInventoryRoots(roots: string[], skills: SkillIndex["skills
   return roots.map((root) => `${root} (${counts.get(root) ?? 0} skills)`);
 }
 
+/**
+ * Name the configured roots that contributed no indexed skill as one extra
+ * line, so a diagnostic reader does not have to scan the per-root list for a
+ * `(0 skills)` entry. Returns [] when every root contributes at least one
+ * skill, so callers print nothing extra in the healthy case.
+ */
+export function formatEmptyInventoryRoots(roots: string[], skills: SkillIndex["skills"]): string[] {
+  const counts = countSkillsByRoot(skills, roots);
+  const empty = roots.filter((root) => (counts.get(root) ?? 0) === 0);
+  if (empty.length === 0) return [];
+  return [`empty roots: ${empty.map((root) => `${root} (0 skills)`).join(", ")}`];
+}
+
 export { findDuplicates };
