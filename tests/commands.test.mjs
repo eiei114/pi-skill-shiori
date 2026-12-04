@@ -919,6 +919,12 @@ test("shiori:bootstrap creates a missing .pi directory instead of failing with E
       "inventory:\n  autoRefreshOnChange: false\n",
       "utf8",
     );
+    // A regular file where the FTS cache directory belongs makes buildSkillIndex
+    // fall back to token-match, so the open index holds no handle into `.pi/`
+    // and the directory can be removed on every platform (Windows refuses to
+    // unlink an open SQLite file, which would hide the case under test).
+    await mkdir(join(cwd, ".pi"), { recursive: true });
+    await writeFile(join(cwd, ".pi", "cache"), "not a directory\n", "utf8");
 
     const ctx = makeCommandContext(cwd);
     await events.get("session_start")({}, ctx);
