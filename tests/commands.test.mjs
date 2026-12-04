@@ -625,6 +625,12 @@ test("before_agent_start ignores non-string trigger entries", async () => {
   }
 });
 
+// Minimal theme stub: the renderer only needs fg/bold for these views.
+const plainTheme = {
+  fg: (_color, text) => text,
+  bold: (text) => text,
+};
+
 function registerExtension() {
   const commands = new Map();
   const events = new Map();
@@ -773,6 +779,20 @@ test("a skill deleted after indexing is skipped while the readable matches still
     assert.deepEqual(result.details.skipped, [
       { name: "auth-token-helper", path: vanishedPath, reason: "ENOENT" },
     ]);
+
+    // The tool's own view must not hide the skip behind a successful match.
+    const collapsedView = tools
+      .get("shiori_recommend")
+      .renderResult(result, { expanded: false }, plainTheme)
+      .render(120)
+      .join("\n");
+    assert.match(collapsedView, /1 unreadable skipped/);
+    const expandedView = tools
+      .get("shiori_recommend")
+      .renderResult(result, { expanded: true }, plainTheme)
+      .render(120)
+      .join("\n");
+    assert.match(expandedView, /Skipped 1 unreadable skill\(s\): auth-token-helper \(ENOENT\)/);
 
     await commands.get("shiori:recommend").handler("", ctx);
     assert.ok(

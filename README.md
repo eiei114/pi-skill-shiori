@@ -120,7 +120,7 @@ shiori_recommend({ task: "browser scraping screenshot" })
 shiori_load_skill({ skill: "reddit-research" })
 ```
 
-`shiori_recommend` returns compact summaries and may pre-load matching `SKILL.md` bodies. The Pi UI shows a collapsed result like `✓ Shiori playwright-cli [trigger], gstack-browse [description]`.
+`shiori_recommend` returns compact summaries and may pre-load matching `SKILL.md` bodies. The Pi UI shows a collapsed result like `✓ Shiori playwright-cli [trigger], gstack-browse [description]`. If one `SKILL.md` cannot be read (deleted or unreadable mid-session), the readable matches still load and the summary reports `Skipped N unreadable skill(s)` instead of failing the whole recommendation.
 
 `shiori_load_skill` loads one skill by name. The Pi UI shows a compact result like `✓ Loaded reddit-research (6.3KB)`.
 

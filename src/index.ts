@@ -17,6 +17,7 @@ import {
   formatCandidateDetail,
   formatCandidateInjection,
   formatLoadedSkillsSummary,
+  formatSkippedSkillsNotice,
   formatRecommendKickoffMessage,
   suppressSkillCatalog,
 } from "./prompt.js";
@@ -257,13 +258,19 @@ export default function piSkillShiori(
     },
     renderResult(result, { expanded }, theme) {
       const details = result.details as
-        | { query?: string; matches?: string[] }
+        | { query?: string; matches?: string[]; skipped?: Array<{ name: string; reason: string }> }
         | undefined;
       const names = details?.matches?.join(", ") ?? "none";
-      const collapsed = `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)}`;
+      const skippedCount = details?.skipped?.length ?? 0;
+      const collapsed = skippedCount > 0
+        ? `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)} ${theme.fg("warning", `(${skippedCount} unreadable skipped)`)}`
+        : `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)}`;
       if (!expanded) return new Text(collapsed, 0, 0);
       const query = details?.query ? `\n${theme.fg("dim", details.query)}` : "";
-      return new Text(`${collapsed}${query}`, 0, 0);
+      const skipped = skippedCount > 0
+        ? `\n${theme.fg("warning", formatSkippedSkillsNotice(details!.skipped!))}`
+        : "";
+      return new Text(`${collapsed}${query}${skipped}`, 0, 0);
     },
   });
 
@@ -433,7 +440,7 @@ export default function piSkillShiori(
       if (!reviewOnly) {
         const kickoff = isPlanningIntent(query)
           ? formatPlanningKickoffMessage(query, candidates)
-          : formatRecommendKickoffMessage(query, loaded);
+          : formatRecommendKickoffMessage(query, loaded, skipped);
         pi.sendUserMessage(kickoff);
         ctx.ui.notify(
           isPlanningIntent(query)
