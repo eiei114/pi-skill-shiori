@@ -3,7 +3,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { writeFile } from "node:fs/promises";
 import { evaluateAlwaysVisible, formatAlwaysVisibleDiagnostics } from "./always-visible.js";
-import { findDuplicates, formatInventoryRoots, isAutoRefreshEnabled, isInventoryStale, refreshSkillInventory } from "./inventory.js";
+import { findDuplicates, formatEmptyInventoryRoots, formatInventoryRoots, isAutoRefreshEnabled, isInventoryStale, refreshSkillInventory } from "./inventory.js";
 import type { SkillInventory } from "./inventory.js";
 import type { SkillIndex } from "./indexer.js";
 import { loadRecommendedSkills, loadSkillContent } from "./load-skills.js";
@@ -336,6 +336,7 @@ export default function piSkillShiori(
         ...formatAlwaysVisibleDiagnostics(alwaysVisible),
         "inventoryRoots:",
         ...formatInventoryRoots(inventoryRoots, current.skills).map((line) => `  - ${line}`),
+        ...formatEmptyInventoryRoots(inventoryRoots, current.skills).map((line) => `  ${line}`),
         `autoRefreshOnChange: ${isAutoRefreshEnabled(current.policy) ? "enabled" : "disabled"}`,
         `retrievalBackend: ${current.retrievalBackend}`,
         `suppression: ${stats.suppressionStatus}`,

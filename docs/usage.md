@@ -26,6 +26,17 @@ Shiori builds a searchable inventory from these roots (in discovery order; first
 | `~/.pi/agent/skills` | User-global Pi agent skills |
 | `inventory.roots` entries | Optional extra roots (relative to `<cwd>` or absolute) |
 
+`/shiori:doctor` lists every root as `<path> (N skills)` and, when one or more of them contributed no indexed skill, adds one extra line naming them:
+
+```text
+inventoryRoots:
+  - /repo/.pi/skills (4 skills)
+  - /repo/custom-skills (0 skills)
+  empty roots: /repo/custom-skills (0 skills)
+```
+
+An empty root usually means the path exists but holds no `SKILL.md` — a mistyped `inventory.roots` entry, or `~/.pi/agent/skills` on a machine that keeps skills elsewhere. Nothing extra is printed when every root contributes at least one skill.
+
 Refresh behavior:
 
 - **Session start** builds the initial inventory and SQLite FTS index.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.26] - 2026-12-04
+
+### Added
+
+- Name the inventory roots that contributed no indexed skill in `/shiori:doctor`. `formatInventoryRoots` already rendered a configured-but-empty root as `<path> (0 skills)`, so the failure `docs/usage.md` points users at — an `inventory.roots` entry that exists but holds no `SKILL.md`, or `~/.pi/agent/skills` on a machine that keeps skills elsewhere — read like a healthy inventory spread over several roots and had to be spotted by counting entries by eye. `formatEmptyInventoryRoots` now adds one `empty roots: <path> (0 skills), …` line under the `inventoryRoots:` list and returns nothing when every root contributes at least one skill, so the healthy case prints no extra line. `formatInventoryRoots` keeps its existing `root (N skills)` list output for doc examples and manual parsers, and `/shiori:stats` is unchanged because it does not print roots. `countSkillsByRoot` and both formatters gained direct tests, and `docs/usage.md` documents the new line next to the inventory-roots guidance.
+
 ## [0.6.25] - 2026-12-04
 
 ### Fixed

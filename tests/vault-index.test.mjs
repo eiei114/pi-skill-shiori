@@ -10,7 +10,13 @@ import {
   resolveVaultSkillRoots,
 } from "../src/discovery.js";
 import { loadPolicy } from "../src/policy.js";
-import { isInventoryStale, refreshSkillInventory } from "../src/inventory.js";
+import {
+  countSkillsByRoot,
+  formatEmptyInventoryRoots,
+  formatInventoryRoots,
+  isInventoryStale,
+  refreshSkillInventory,
+} from "../src/inventory.js";
 import { retrieveCandidatesExpanded } from "../src/retrieval-expanded.js";
 
 /**
@@ -255,4 +261,76 @@ test("discoverSkillsFromRoots deduplicates by discovery order", async (t) => {
   const deduped = skills.filter((s) => s.name === "shared-name");
   assert.equal(deduped.length, 1);
   assert.equal(deduped[0]?.source, join(root, ".pi", "skills"));
+});
+
+/** Inventory record shape the per-root counters read: only `source` matters. */
+function skillRecord(name, source) {
+  return {
+    name,
+    description: `${name} description`,
+    path: join(source, name, "SKILL.md"),
+    source,
+  };
+}
+
+test("countSkillsByRoot counts indexed skills per configured root", async (t) => {
+  const root = await vaultFixture(t, "shiori-vault-counts-");
+  const piRoot = join(root, ".pi", "skills");
+  const agentsRoot = join(root, ".agents", "skills");
+  const emptyRoot = join(root, "custom-skills");
+  const unlistedRoot = join(root, "unlisted-skills");
+  const skills = [
+    skillRecord("first", piRoot),
+    skillRecord("second", piRoot),
+    skillRecord("third", agentsRoot),
+    skillRecord("orphan", unlistedRoot),
+  ];
+
+  const counts = countSkillsByRoot(skills, [piRoot, agentsRoot, emptyRoot]);
+
+  assert.equal(counts.get(piRoot), 2);
+  assert.equal(counts.get(agentsRoot), 1);
+  assert.equal(counts.get(emptyRoot), 0, "a configured root with no skills counts zero");
+  assert.deepEqual(
+    [...counts.keys()].slice(0, 3),
+    [piRoot, agentsRoot, emptyRoot],
+    "configured roots keep their order",
+  );
+  // A skill whose `source` is not a configured root never inflates a configured
+  // count; it only adds an entry the formatters do not read.
+  assert.equal(counts.get(unlistedRoot), 1);
+});
+
+test("formatInventoryRoots keeps one `root (N skills)` line per configured root", async (t) => {
+  const root = await vaultFixture(t, "shiori-vault-format-");
+  const piRoot = join(root, ".pi", "skills");
+  const emptyRoot = join(root, "custom-skills");
+  const skills = [skillRecord("first", piRoot), skillRecord("second", piRoot)];
+
+  assert.deepEqual(formatInventoryRoots([piRoot, emptyRoot], skills), [
+    `${piRoot} (2 skills)`,
+    `${emptyRoot} (0 skills)`,
+  ]);
+});
+
+test("formatEmptyInventoryRoots names only the roots that contributed nothing", async (t) => {
+  const root = await vaultFixture(t, "shiori-vault-empty-roots-");
+  const piRoot = join(root, ".pi", "skills");
+  const agentsRoot = join(root, ".agents", "skills");
+  const customRoot = join(root, "custom-skills");
+  const skills = [skillRecord("first", piRoot)];
+
+  assert.deepEqual(formatEmptyInventoryRoots([piRoot, agentsRoot, customRoot], skills), [
+    `empty roots: ${agentsRoot} (0 skills), ${customRoot} (0 skills)`,
+  ]);
+  assert.deepEqual(
+    formatEmptyInventoryRoots([piRoot], skills),
+    [],
+    "no extra line when every configured root contributes at least one skill",
+  );
+  assert.deepEqual(
+    formatEmptyInventoryRoots([], []),
+    [],
+    "no roots means nothing to call out",
+  );
 });
