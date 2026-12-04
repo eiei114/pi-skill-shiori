@@ -83,12 +83,21 @@ export function formatRecommendKickoffMessage(
   return lines.join("\n");
 }
 
-export function formatLoadedSkillsSummary(loaded: Array<{ candidate: SkillCandidate; content: string }>): string {
-  if (loaded.length === 0) return "";
-  const lines = [`Pre-loaded ${loaded.length} skill(s):`];
-  for (const { candidate } of loaded) {
-    const desc = compactDescription(candidate.skill.description, COMPACT_DESCRIPTION_LIMIT);
-    lines.push(`- ${candidate.skill.name}${formatReasonBadgeSuffix(candidate.reason)} (${candidate.score.toFixed(2)}): ${desc}`);
+export function formatLoadedSkillsSummary(
+  loaded: Array<{ candidate: SkillCandidate; content: string }>,
+  skipped: Array<{ name: string; reason: string }> = [],
+): string {
+  const lines: string[] = [];
+  if (loaded.length > 0) {
+    lines.push(`Pre-loaded ${loaded.length} skill(s):`);
+    for (const { candidate } of loaded) {
+      const desc = compactDescription(candidate.skill.description, COMPACT_DESCRIPTION_LIMIT);
+      lines.push(`- ${candidate.skill.name}${formatReasonBadgeSuffix(candidate.reason)} (${candidate.score.toFixed(2)}): ${desc}`);
+    }
+  }
+  if (skipped.length > 0) {
+    const names = skipped.map(({ name, reason }) => `${name} (${reason})`).join(", ");
+    lines.push(`Skipped ${skipped.length} unreadable skill(s): ${names}`);
   }
   return lines.join("\n");
 }

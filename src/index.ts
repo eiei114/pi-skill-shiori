@@ -233,13 +233,13 @@ export default function piSkillShiori(
         () => retrieveCandidatesExpanded(params.task, current.skills, policy, current),
       );
       const candidateNames = candidates.map((candidate) => candidate.skill.name);
-      const loaded = await loadRecommendedSkills(candidates);
+      const { loaded, skipped } = await loadRecommendedSkills(candidates);
       recommendationFeedback.recordRecommendation(
         "tool",
         candidateNames,
         loaded.map((entry) => entry.candidate.skill.name),
       );
-      const summary = formatLoadedSkillsSummary(loaded);
+      const summary = formatLoadedSkillsSummary(loaded, skipped);
       const blocks = loaded.map(({ candidate, content }) => ({
         type: "text" as const,
         text: `## ${candidate.skill.name}\n\n${content}`,
@@ -251,6 +251,7 @@ export default function piSkillShiori(
         details: {
           query: params.task,
           matches: candidates.map((c) => `${c.skill.name}${formatReasonBadgeSuffix(c.reason)}`),
+          ...(skipped.length > 0 ? { skipped } : {}),
         },
       };
     },
@@ -409,7 +410,9 @@ export default function piSkillShiori(
       const candidateNames = candidates.map((candidate) => candidate.skill.name);
       const planning = isPlanningIntent(query);
       const reviewOnly = action === RECOMMEND_REVIEW_ONLY;
-      const loaded = planning || reviewOnly ? [] : await loadRecommendedSkills(candidates);
+      const { loaded, skipped } = planning || reviewOnly
+        ? { loaded: [], skipped: [] }
+        : await loadRecommendedSkills(candidates);
       recommendationFeedback.recordRecommendation(
         "command",
         candidateNames,
@@ -419,7 +422,7 @@ export default function piSkillShiori(
         ? candidates.length > 0
           ? `Matched ${candidates.length} skill(s): ${candidates.map((c) => `${c.skill.name}${formatReasonBadgeSuffix(c.reason)}`).join(", ")}`
           : ""
-        : formatLoadedSkillsSummary(loaded);
+        : formatLoadedSkillsSummary(loaded, skipped);
 
       if (summary) {
         ctx.ui.notify(summary, "info");
