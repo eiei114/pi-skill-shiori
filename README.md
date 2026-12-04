@@ -27,7 +27,7 @@ Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with m
 - **Policy-based retrieval** — treats skills as explicit by default and only candidates skills marked as triggerable.
 - **Compact candidate injection** — injects short skill suggestions instead of full `SKILL.md` files.
 - **On-demand loading** — exposes `shiori_load_skill` so the model can load one selected skill body when needed.
-- **Vault-wide skill inventory** — indexes skills from project and user-global roots, with optional extra roots in policy.
+- **Vault-wide skill inventory** — indexes skills from project and user-global roots, with optional extra roots in policy, and names configured roots that contributed no skill.
 - **SQLite FTS retrieval** — indexes skill names, descriptions, and policy triggers with `node:sqlite` + FTS5, with token-match fallback.
 - **Recommendation reason badges** — compact `[trigger]`, `[description]`, and `[low match]` labels on surfaced skills.
 - **Session-local feedback metrics** — `/shiori:stats` tracks offers, loads, and follow-through without storing prompts.
@@ -104,7 +104,7 @@ Commands take no inline arguments. Details are collected after launch via Pi UI 
 
 | Command | Purpose |
 |---|---|
-| `/shiori:doctor` | Show policy path, indexed roots, inventory count, retrieval backend, suppression status, code marker, and loaded-extension source status. |
+| `/shiori:doctor` | Show policy path, indexed roots, inventory count, empty roots, retrieval backend, suppression status, code marker, and loaded-extension source status. |
 | `/shiori:bootstrap` | Generate a review draft policy from discovered skill descriptions. |
 | `/shiori:reload` | Rebuild Shiori skill inventory; optionally ask Pi to reload runtime resources. |
 | `/shiori:recommend` | Interactive recommendation flow with optional pre-load. |
