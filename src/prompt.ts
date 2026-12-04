@@ -49,14 +49,19 @@ export function formatCandidateInjection(candidates: SkillCandidate[]): string {
 export function formatRecommendKickoffMessage(
   query: string,
   loaded: Array<{ candidate: SkillCandidate; content: string }>,
+  skipped: Array<{ name: string; reason: string }> = [],
 ): string {
   const lines = [query.trim(), ""];
 
   if (loaded.length === 0) {
     lines.push(
       "---",
-      "Pi Skill Shiori: no matching skills for this task.",
-      "Continue without a dedicated skill, or refine the task description and run /shiori:recommend again.",
+      skipped.length > 0
+        ? `Pi Skill Shiori: ${skipped.length} matched skill(s) could not be read for this task.`
+        : "Pi Skill Shiori: no matching skills for this task.",
+      skipped.length > 0
+        ? "Continue without a dedicated skill, or fix the skipped skill files and run /shiori:reload before /shiori:recommend again."
+        : "Continue without a dedicated skill, or refine the task description and run /shiori:recommend again.",
     );
     return lines.join("\n");
   }
@@ -83,14 +88,28 @@ export function formatRecommendKickoffMessage(
   return lines.join("\n");
 }
 
-export function formatLoadedSkillsSummary(loaded: Array<{ candidate: SkillCandidate; content: string }>): string {
-  if (loaded.length === 0) return "";
-  const lines = [`Pre-loaded ${loaded.length} skill(s):`];
-  for (const { candidate } of loaded) {
-    const desc = compactDescription(candidate.skill.description, COMPACT_DESCRIPTION_LIMIT);
-    lines.push(`- ${candidate.skill.name}${formatReasonBadgeSuffix(candidate.reason)} (${candidate.score.toFixed(2)}): ${desc}`);
+export function formatLoadedSkillsSummary(
+  loaded: Array<{ candidate: SkillCandidate; content: string }>,
+  skipped: Array<{ name: string; reason: string }> = [],
+): string {
+  const lines: string[] = [];
+  if (loaded.length > 0) {
+    lines.push(`Pre-loaded ${loaded.length} skill(s):`);
+    for (const { candidate } of loaded) {
+      const desc = compactDescription(candidate.skill.description, COMPACT_DESCRIPTION_LIMIT);
+      lines.push(`- ${candidate.skill.name}${formatReasonBadgeSuffix(candidate.reason)} (${candidate.score.toFixed(2)}): ${desc}`);
+    }
+  }
+  if (skipped.length > 0) {
+    lines.push(formatSkippedSkillsNotice(skipped));
   }
   return lines.join("\n");
+}
+
+export function formatSkippedSkillsNotice(skipped: Array<{ name: string; reason: string }>): string {
+  if (skipped.length === 0) return "";
+  const names = skipped.map(({ name, reason }) => `${name} (${reason})`).join(", ");
+  return `Skipped ${skipped.length} unreadable skill(s): ${names}`;
 }
 
 export function formatCandidateDetail(candidate: SkillCandidate): string {

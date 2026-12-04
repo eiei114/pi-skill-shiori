@@ -17,6 +17,7 @@ import {
   formatCandidateDetail,
   formatCandidateInjection,
   formatLoadedSkillsSummary,
+  formatSkippedSkillsNotice,
   formatRecommendKickoffMessage,
   suppressSkillCatalog,
 } from "./prompt.js";
@@ -233,13 +234,13 @@ export default function piSkillShiori(
         () => retrieveCandidatesExpanded(params.task, current.skills, policy, current),
       );
       const candidateNames = candidates.map((candidate) => candidate.skill.name);
-      const loaded = await loadRecommendedSkills(candidates);
+      const { loaded, skipped } = await loadRecommendedSkills(candidates);
       recommendationFeedback.recordRecommendation(
         "tool",
         candidateNames,
         loaded.map((entry) => entry.candidate.skill.name),
       );
-      const summary = formatLoadedSkillsSummary(loaded);
+      const summary = formatLoadedSkillsSummary(loaded, skipped);
       const blocks = loaded.map(({ candidate, content }) => ({
         type: "text" as const,
         text: `## ${candidate.skill.name}\n\n${content}`,
@@ -251,18 +252,25 @@ export default function piSkillShiori(
         details: {
           query: params.task,
           matches: candidates.map((c) => `${c.skill.name}${formatReasonBadgeSuffix(c.reason)}`),
+          ...(skipped.length > 0 ? { skipped } : {}),
         },
       };
     },
     renderResult(result, { expanded }, theme) {
       const details = result.details as
-        | { query?: string; matches?: string[] }
+        | { query?: string; matches?: string[]; skipped?: Array<{ name: string; reason: string }> }
         | undefined;
       const names = details?.matches?.join(", ") ?? "none";
-      const collapsed = `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)}`;
+      const skippedCount = details?.skipped?.length ?? 0;
+      const collapsed = skippedCount > 0
+        ? `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)} ${theme.fg("warning", `(${skippedCount} unreadable skipped)`)}`
+        : `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)}`;
       if (!expanded) return new Text(collapsed, 0, 0);
       const query = details?.query ? `\n${theme.fg("dim", details.query)}` : "";
-      return new Text(`${collapsed}${query}`, 0, 0);
+      const skipped = skippedCount > 0
+        ? `\n${theme.fg("warning", formatSkippedSkillsNotice(details!.skipped!))}`
+        : "";
+      return new Text(`${collapsed}${query}${skipped}`, 0, 0);
     },
   });
 
@@ -409,7 +417,9 @@ export default function piSkillShiori(
       const candidateNames = candidates.map((candidate) => candidate.skill.name);
       const planning = isPlanningIntent(query);
       const reviewOnly = action === RECOMMEND_REVIEW_ONLY;
-      const loaded = planning || reviewOnly ? [] : await loadRecommendedSkills(candidates);
+      const { loaded, skipped } = planning || reviewOnly
+        ? { loaded: [], skipped: [] }
+        : await loadRecommendedSkills(candidates);
       recommendationFeedback.recordRecommendation(
         "command",
         candidateNames,
@@ -419,7 +429,7 @@ export default function piSkillShiori(
         ? candidates.length > 0
           ? `Matched ${candidates.length} skill(s): ${candidates.map((c) => `${c.skill.name}${formatReasonBadgeSuffix(c.reason)}`).join(", ")}`
           : ""
-        : formatLoadedSkillsSummary(loaded);
+        : formatLoadedSkillsSummary(loaded, skipped);
 
       if (summary) {
         ctx.ui.notify(summary, "info");
@@ -430,7 +440,7 @@ export default function piSkillShiori(
       if (!reviewOnly) {
         const kickoff = isPlanningIntent(query)
           ? formatPlanningKickoffMessage(query, candidates)
-          : formatRecommendKickoffMessage(query, loaded);
+          : formatRecommendKickoffMessage(query, loaded, skipped);
         pi.sendUserMessage(kickoff);
         ctx.ui.notify(
           isPlanningIntent(query)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.25] - 2026-12-04
+
+### Fixed
+
+- Keep recommendation loading alive when one `SKILL.md` cannot be read. `loadRecommendedSkills` awaited a bare `readFile` per candidate with no guard, so a skill deleted or chmod-ed between indexing and loading (`ENOENT`, `EACCES`, `EISDIR`) rejected the whole `shiori_recommend` tool call and `/shiori:recommend` command instead of returning the readable matches. Unreadable candidates are now skipped and reported through the returned `skipped` list (`name`, `path`, short `reason` such as the error code), the existing summary gains one `Skipped N unreadable skill(s): …` line without file contents or stack traces, and the tool `details` carry the skipped entries. `loadSkillContent` is unchanged, so the explicit `shiori_load_skill` path still fails loudly for the one requested skill. When every match is unreadable the follow-up message says the matches could not be read instead of claiming no skills matched, and the `shiori_recommend` result view reports the skipped count collapsed and names them expanded.
+
 ## [0.6.24] - 2026-12-03
 
 ### Fixed

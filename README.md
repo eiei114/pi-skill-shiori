@@ -19,7 +19,7 @@ For maintenance priorities and the phased plan, see [`ROADMAP.md`](ROADMAP.md).
 
 Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with many Agent Skills where the default catalog becomes noisy and expensive. It hides the normal skill catalog when safe, recommends triggerable skills with compact summaries, and loads full `SKILL.md` bodies on demand.
 
-`0.6.24` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
+`0.6.25` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
 
 ## Features
 
@@ -49,7 +49,7 @@ or hooks such as `before_agent_start`. See the open [OMP installation report
 ### Global install from npm
 
 ```bash
-pi install npm:pi-skill-shiori@0.6.24
+pi install npm:pi-skill-shiori@0.6.25
 ```
 
 Without a version pin:
@@ -61,7 +61,7 @@ pi install npm:pi-skill-shiori
 ### Project-local install from npm
 
 ```bash
-pi install -l npm:pi-skill-shiori@0.6.24
+pi install -l npm:pi-skill-shiori@0.6.25
 ```
 
 Without a version pin:
@@ -73,7 +73,7 @@ pi install -l npm:pi-skill-shiori
 ### Install from GitHub
 
 ```bash
-pi install git:github.com/eiei114/pi-skill-shiori@v0.6.24
+pi install git:github.com/eiei114/pi-skill-shiori@v0.6.25
 pi install -l git:github.com/eiei114/pi-skill-shiori
 ```
 
@@ -120,7 +120,7 @@ shiori_recommend({ task: "browser scraping screenshot" })
 shiori_load_skill({ skill: "reddit-research" })
 ```
 
-`shiori_recommend` returns compact summaries and may pre-load matching `SKILL.md` bodies. The Pi UI shows a collapsed result like `✓ Shiori playwright-cli [trigger], gstack-browse [description]`.
+`shiori_recommend` returns compact summaries and may pre-load matching `SKILL.md` bodies. The Pi UI shows a collapsed result like `✓ Shiori playwright-cli [trigger], gstack-browse [description]`. If one `SKILL.md` cannot be read (deleted or unreadable mid-session), the readable matches still load and the summary reports `Skipped N unreadable skill(s)` instead of failing the whole recommendation.
 
 `shiori_load_skill` loads one skill by name. The Pi UI shows a compact result like `✓ Loaded reddit-research (6.3KB)`.
 

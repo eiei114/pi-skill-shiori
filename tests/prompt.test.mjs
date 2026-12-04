@@ -46,6 +46,51 @@ test("formatRecommendKickoffMessage embeds multiple pre-loaded skills", () => {
   assert.match(message, /# GStack/);
 });
 
+test("formatRecommendKickoffMessage reports a mixed skip without dropping the loaded skills", () => {
+  const message = formatRecommendKickoffMessage(
+    "auth login",
+    [
+      {
+        candidate: {
+          skill: {
+            name: "auth-helper",
+            description: "Auth login helper",
+            path: "/tmp/auth-helper/SKILL.md",
+            source: "/tmp/.pi/skills",
+          },
+          score: 1,
+          why: "matched skill description",
+          reason: "description",
+        },
+        content: "# Auth Helper\n\nUse this skill for auth login work.",
+      },
+    ],
+    [{ name: "auth-token-helper", reason: "ENOENT" }],
+  );
+
+  assert.match(message, /pre-loaded 1 skill\(s\): auth-helper/);
+  assert.match(message, /Use this skill for auth login work\./);
+  assert.doesNotMatch(message, /no matching skills for this task/);
+  assert.doesNotMatch(message, /\n\s+at /, "no stack trace reaches the queued message");
+});
+
+test("formatRecommendKickoffMessage names the skip when every match was unreadable", () => {
+  const message = formatRecommendKickoffMessage(
+    "auth login",
+    [],
+    [
+      { name: "auth-helper", reason: "ENOENT" },
+      { name: "auth-token-helper", reason: "EISDIR" },
+    ],
+  );
+
+  assert.match(message, /2 matched skill\(s\) could not be read for this task/);
+  assert.match(message, /\/shiori:reload/);
+  assert.doesNotMatch(message, /no matching skills for this task/);
+  assert.doesNotMatch(message, /ENOENT/);
+  assert.doesNotMatch(message, /\n\s+at /, "no stack trace reaches the queued message");
+});
+
 test("formatLoadedSkillsSummary lists all matches compactly", () => {
   const summary = formatLoadedSkillsSummary([
     {

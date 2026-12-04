@@ -625,6 +625,12 @@ test("before_agent_start ignores non-string trigger entries", async () => {
   }
 });
 
+// Minimal theme stub: the renderer only needs fg/bold for these views.
+const plainTheme = {
+  fg: (_color, text) => text,
+  bold: (text) => text,
+};
+
 function registerExtension() {
   const commands = new Map();
   const events = new Map();
@@ -727,3 +733,82 @@ async function makeSkillProject({ withPolicy = true, zeroCatalog = false } = {})
   }
   return cwd;
 }
+
+test("a skill deleted after indexing is skipped while the readable matches still load", async () => {
+  const cwd = await makeSkillProject();
+  const { commands, events, tools, sentUserMessages } = registerExtension();
+  try {
+    // Keep the indexed candidate list frozen so the deletion happens between
+    // indexing and body load, the same race a mid-session delete produces.
+    await writeFile(
+      join(cwd, ".pi", "skill-shiori.yml"),
+      [
+        "inventory:",
+        "  autoRefreshOnChange: false",
+        "defaults:",
+        "  activation: explicit",
+        "candidateInjection:",
+        "  maxCandidates: 3",
+        "  minScore: 0.5",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const vanishedDir = join(cwd, ".pi", "skills", "auth-token-helper");
+    await mkdir(vanishedDir, { recursive: true });
+    const vanishedPath = join(vanishedDir, "SKILL.md");
+    await writeFile(
+      vanishedPath,
+      "---\nname: auth-token-helper\ndescription: Helps with auth login token flows\n---\n# Auth Token Helper\n",
+      "utf8",
+    );
+
+    const ctx = makeCommandContext(cwd, {
+      inputs: ["auth login"],
+      selects: [RECOMMEND_QUEUE_TASK],
+    });
+    await events.get("session_start")({}, ctx);
+    await rm(vanishedPath);
+
+    const result = await tools.get("shiori_recommend").execute("call-1", { task: "auth login" }, undefined, undefined, ctx);
+    const allText = result.content.map((block) => block.text).join("\n");
+    assert.match(allText, /Pre-loaded 1 skill\(s\)/);
+    assert.match(allText, /Skipped 1 unreadable skill\(s\): auth-token-helper \(ENOENT\)/);
+    assert.match(allText, /Use this skill for auth login work\./);
+    assert.doesNotMatch(allText, /\n\s+at /, "no stack trace reaches the tool text");
+    assert.deepEqual(result.details.skipped, [
+      { name: "auth-token-helper", path: vanishedPath, reason: "ENOENT" },
+    ]);
+
+    // The tool's own view must not hide the skip behind a successful match.
+    const collapsedView = tools
+      .get("shiori_recommend")
+      .renderResult(result, { expanded: false }, plainTheme)
+      .render(120)
+      .join("\n");
+    assert.match(collapsedView, /1 unreadable skipped/);
+    const expandedView = tools
+      .get("shiori_recommend")
+      .renderResult(result, { expanded: true }, plainTheme)
+      .render(120)
+      .join("\n");
+    assert.match(expandedView, /Skipped 1 unreadable skill\(s\): auth-token-helper \(ENOENT\)/);
+
+    await commands.get("shiori:recommend").handler("", ctx);
+    assert.ok(
+      ctx.notifications.some(({ message }) => /Skipped 1 unreadable skill\(s\): auth-token-helper \(ENOENT\)/.test(message)),
+      JSON.stringify(ctx.notifications),
+    );
+    assert.equal(sentUserMessages.length, 1);
+    assert.match(sentUserMessages[0], /pre-loaded 1 skill\(s\): auth-helper/);
+    assert.doesNotMatch(sentUserMessages[0], /auth-token-helper/);
+
+    // The explicit single-skill path still fails loudly for the unreadable skill.
+    await assert.rejects(
+      tools.get("shiori_load_skill").execute("call-2", { skill: "auth-token-helper" }, undefined, undefined, ctx),
+      { code: "ENOENT" },
+    );
+  } finally {
+    await cleanup(cwd, events);
+  }
+});
