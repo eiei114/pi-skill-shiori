@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -889,6 +889,83 @@ test("shiori:doctor prints no empty-root line when every root contributes a skil
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    await cleanup(cwd, events);
+  }
+});
+
+test("shiori:bootstrap creates a missing .pi directory instead of failing with ENOENT", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "shiori-bootstrap-test-"));
+  const home = join(cwd, "home");
+  const { commands, events } = registerExtension();
+  const { HOME, USERPROFILE } = process.env;
+  try {
+    // Keep discovery out of the user's global skill root on Unix and Windows.
+    await mkdir(home, { recursive: true });
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    const skillDir = join(cwd, ".agents", "skills", "auth-helper");
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(
+      join(skillDir, "SKILL.md"),
+      "---\nname: auth-helper\ndescription: Helps with auth login flows\n---\n# Auth Helper\n",
+      "utf8",
+    );
+    // A frozen inventory keeps ensureIndex off the filesystem, so dropping `.pi`
+    // leaves the project in the state README step 4 can be reached in before
+    // step 2: an open index and no `.pi/` for the draft to be written into.
+    await mkdir(join(home, ".pi", "agent"), { recursive: true });
+    await writeFile(
+      join(home, ".pi", "agent", "skill-shiori.yml"),
+      "inventory:\n  autoRefreshOnChange: false\n",
+      "utf8",
+    );
+
+    const ctx = makeCommandContext(cwd);
+    await events.get("session_start")({}, ctx);
+    await rm(join(cwd, ".pi"), { recursive: true, force: true });
+
+    await commands.get("shiori:bootstrap").handler("", ctx);
+
+    const draftPath = join(cwd, ".pi", "skill-shiori.generated.yml");
+    const notice = ctx.notifications.at(-1);
+    assert.equal(notice.level, "info");
+    assert.equal(notice.message, `Generated ${draftPath}`);
+    const draft = await readFile(draftPath, "utf8");
+    assert.match(draft, /^skills:$/m);
+    assert.match(draft, /^  auth-helper:$/m);
+    assert.ok(draft.endsWith("\n"), "the draft is complete, not half-written");
+    for (const { message } of ctx.notifications) {
+      assert.doesNotMatch(message, /ENOENT/, "no raw filesystem error reaches the UI");
+      assert.doesNotMatch(message, /\n\s+at /, "no stack trace reaches the UI");
+    }
+  } finally {
+    for (const [key, value] of Object.entries({ HOME, USERPROFILE })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await cleanup(cwd, events);
+  }
+});
+
+test("shiori:bootstrap reports an unwritable draft target instead of throwing", async () => {
+  const cwd = await makeSkillProject();
+  const { commands, events } = registerExtension();
+  try {
+    // The draft target is already a directory, so the write cannot succeed:
+    // the handler must report it and leave the session usable.
+    await mkdir(join(cwd, ".pi", "skill-shiori.generated.yml"), { recursive: true });
+
+    const ctx = makeCommandContext(cwd);
+    await commands.get("shiori:bootstrap").handler("", ctx);
+
+    const failure = ctx.notifications.at(-1);
+    assert.equal(failure.level, "warning");
+    assert.match(failure.message, /^Pi Skill Shiori: bootstrap failed; no draft written \u2014 /);
+    assert.doesNotMatch(failure.message, /\n\s+at /, "no stack trace reaches the UI");
+
+    await commands.get("shiori:doctor").handler("", ctx);
+    assert.match(ctx.notifications.at(-1).message, /Pi Skill Shiori doctor/);
+  } finally {
     await cleanup(cwd, events);
   }
 });

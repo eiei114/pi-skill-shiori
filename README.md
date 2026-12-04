@@ -19,7 +19,7 @@ For maintenance priorities and the phased plan, see [`ROADMAP.md`](ROADMAP.md).
 
 Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with many Agent Skills where the default catalog becomes noisy and expensive. It hides the normal skill catalog when safe, recommends triggerable skills with compact summaries, and loads full `SKILL.md` bodies on demand.
 
-`0.6.26` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
+`0.6.27` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
 
 ## Features
 
@@ -49,7 +49,7 @@ or hooks such as `before_agent_start`. See the open [OMP installation report
 ### Global install from npm
 
 ```bash
-pi install npm:pi-skill-shiori@0.6.26
+pi install npm:pi-skill-shiori@0.6.27
 ```
 
 Without a version pin:
@@ -61,7 +61,7 @@ pi install npm:pi-skill-shiori
 ### Project-local install from npm
 
 ```bash
-pi install -l npm:pi-skill-shiori@0.6.26
+pi install -l npm:pi-skill-shiori@0.6.27
 ```
 
 Without a version pin:
@@ -73,7 +73,7 @@ pi install -l npm:pi-skill-shiori
 ### Install from GitHub
 
 ```bash
-pi install git:github.com/eiei114/pi-skill-shiori@v0.6.26
+pi install git:github.com/eiei114/pi-skill-shiori@v0.6.27
 pi install -l git:github.com/eiei114/pi-skill-shiori
 ```
 
@@ -95,7 +95,7 @@ pi install -l /absolute/path/to/pi-skill-shiori
 1. Install the package (see [Install](#install)).
 2. Create `.pi/skill-shiori.yml` in your Pi project (see [docs/usage.md](docs/usage.md#configure)).
 3. Start Pi and run `/shiori:doctor` to confirm policy path, indexed roots, and suppression status.
-4. Use `/shiori:bootstrap` to write `.pi/skill-shiori.generated.yml`, review it, copy needed sections into `.pi/skill-shiori.yml`, then run `/shiori:reload`.
+4. Use `/shiori:bootstrap` to write `.pi/skill-shiori.generated.yml` (it creates `.pi/` when your project has none yet), review it, copy needed sections into `.pi/skill-shiori.yml`, then run `/shiori:reload`.
 5. Ask the agent for help; Shiori injects compact candidates or use `/shiori:recommend` for an interactive flow.
 
 Commands take no inline arguments. Details are collected after launch via Pi UI prompts.

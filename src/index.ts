@@ -1,7 +1,8 @@
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { evaluateAlwaysVisible, formatAlwaysVisibleDiagnostics } from "./always-visible.js";
 import { findDuplicates, formatEmptyInventoryRoots, formatInventoryRoots, isAutoRefreshEnabled, isInventoryStale, refreshSkillInventory } from "./inventory.js";
 import type { SkillInventory } from "./inventory.js";
@@ -517,11 +518,20 @@ export default function piSkillShiori(
   pi.registerCommand("shiori:bootstrap", {
     description: "Generate a review policy draft from discovered skill descriptions",
     handler: async (_args, ctx) => {
-      const current = await ensureIndex(ctx.cwd, ctx.ui);
-      const draft = renderGeneratedPolicy(current.skills);
       const outputPath = getPolicyPath(ctx.cwd).replace(/\.yml$/, ".generated.yml");
-      await writeFile(outputPath, draft, "utf8");
-      ctx.ui.notify(`Generated ${outputPath}`, "info");
+      try {
+        const current = await ensureIndex(ctx.cwd, ctx.ui);
+        const draft = renderGeneratedPolicy(current.skills);
+        // A project without a policy has no `.pi/` either, and `writeFile` does
+        // not create parent directories: build the draft parent first.
+        await mkdir(dirname(outputPath), { recursive: true });
+        await writeFile(outputPath, draft, "utf8");
+        ctx.ui.notify(`Generated ${outputPath}`, "info");
+      } catch (error) {
+        // Degrade like the other handlers: report it and keep the session alive.
+        const message = error instanceof Error ? error.message : String(error);
+        ctx.ui.notify(`Pi Skill Shiori: bootstrap failed; no draft written — ${message}`, "warning");
+      }
     },
   });
 }
