@@ -277,6 +277,12 @@ function readSkillPolicy(
   const { activation, triggers, ...rest } = entry;
   const skill = { ...rest } as SkillPolicy;
 
+  // Selection is by name only; a `path` condition is kept in the policy but
+  // nothing reads it, so report it instead of silently ignoring it.
+  if (entry.path !== undefined && entry.path !== null) {
+    warnings.push(`skills.${name}.path: not supported yet; the skill name alone selects the skill`);
+  }
+
   if (activation !== undefined && activation !== null) {
     if (isActivation(activation)) {
       skill.activation = activation;

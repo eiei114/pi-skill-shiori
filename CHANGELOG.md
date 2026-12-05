@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.28] - 2026-12-05
+
+### Changed
+
+- Stop emitting the inert `skills.<name>.path` field in the `/shiori:bootstrap` policy draft. `renderGeneratedPolicy` wrote one `path:` line per discovered skill, but nothing in retrieval, discovery, indexing or always-visible handling reads `SkillPolicy.path` — selection is by skill name only — so a user who copied the draft across got a condition that has no effect while the draft implied it disambiguated same-named skills. The draft now carries only fields the runtime honours (`zeroCatalog`, `defaults`, `candidateInjection`, `alwaysVisible`, per-skill `activation` and `triggers`), and a hand-written policy that sets `skills.<name>.path` gets one `policyWarnings` entry (`skills.<name>.path: not supported yet; the skill name alone selects the skill`) in `/shiori:doctor` and `/shiori:stats`, the same pattern used for rejected policy values. `docs/usage.md` states what a `path` condition does today and points at the separate follow-up for real path-based disambiguation, which is not implemented here. Tests cover the draft content and the warning.
+
 ## [0.6.27] - 2026-12-04
 
 ### Fixed

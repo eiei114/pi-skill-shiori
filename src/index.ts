@@ -588,12 +588,7 @@ function renderGeneratedPolicy(skills: SkillRecord[]): string {
       lines.push(`        - ${JSON.stringify(skill.name)}`);
       lines.push("      exclude: []");
     }
-    lines.push(`    path: ${JSON.stringify(relativeForYaml(skill.path))}`);
   }
 
   return `${lines.join("\n")}\n`;
-}
-
-function relativeForYaml(path: string): string {
-  return path.replace(/\\/g, "/");
 }
