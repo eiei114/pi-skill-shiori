@@ -421,6 +421,31 @@ test("valid trigger lists are accepted unchanged", async () => {
   }
 });
 
+test("a skills.<name>.path condition warns once because selection is by name only", async () => {
+  const { cwd, globalPolicyPath } = await makePolicyFixture();
+  try {
+    await writeProjectPolicy(
+      cwd,
+      [
+        "skills:",
+        "  auth-helper:",
+        "    activation: triggerable",
+        '    path: ".pi/skills/auth-helper/SKILL.md"',
+        "",
+      ].join("\n"),
+    );
+
+    const loaded = await loadPolicyWithSource(cwd, { globalPolicyPath });
+
+    assert.equal(loaded.policy.skills["auth-helper"].activation, "triggerable");
+    assert.deepEqual(loaded.warnings, [
+      "skills.auth-helper.path: not supported yet; the skill name alone selects the skill",
+    ]);
+  } finally {
+    await cleanup(cwd);
+  }
+});
+
 test("a wrongly shaped alwaysVisible list falls back to the default allowlist and warns", async () => {
   const cases = [
     ["alwaysVisible: auth-helper\n", "a string"],

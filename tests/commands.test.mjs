@@ -975,3 +975,66 @@ test("shiori:bootstrap reports an unwritable draft target instead of throwing", 
     await cleanup(cwd, events);
   }
 });
+
+test("shiori:bootstrap draft keeps runtime fields and omits the inert path field", async () => {
+  const cwd = await makeSkillProject();
+  const { commands, events } = registerExtension();
+  try {
+    // A "use when" description makes the second skill triggerable, so the
+    // draft covers both the plain and the triggers-carrying skill shape.
+    const triggerableDir = join(cwd, ".pi", "skills", "deploy-kit");
+    await mkdir(triggerableDir, { recursive: true });
+    await writeFile(
+      join(triggerableDir, "SKILL.md"),
+      "---\nname: deploy-kit\ndescription: Use when preparing deployments\n---\n# Deploy Kit\n",
+      "utf8",
+    );
+
+    const ctx = makeCommandContext(cwd);
+    await commands.get("shiori:bootstrap").handler("", ctx);
+
+    assert.equal(ctx.notifications.at(-1).level, "info");
+    const draft = await readFile(join(cwd, ".pi", "skill-shiori.generated.yml"), "utf8");
+    assert.match(draft, /^zeroCatalog:$/m);
+    assert.match(draft, /^defaults:$/m);
+    assert.match(draft, /^candidateInjection:$/m);
+    assert.match(draft, /^alwaysVisible:$/m);
+    assert.match(draft, /^skills:$/m);
+    assert.match(draft, /^  auth-helper:\n    activation: explicit$/m);
+    assert.match(draft, /^  deploy-kit:\n    activation: triggerable\n    triggers:$/m);
+    assert.doesNotMatch(draft, /^\s*path:/m, "the draft only carries fields the runtime honours");
+  } finally {
+    await cleanup(cwd, events);
+  }
+});
+
+test("shiori:doctor and shiori:stats report an unsupported skills.<name>.path condition", async () => {
+  const cwd = await makeSkillProject();
+  const { commands, events } = registerExtension();
+  try {
+    await writeFile(
+      join(cwd, ".pi", "skill-shiori.yml"),
+      [
+        "skills:",
+        "  auth-helper:",
+        "    activation: triggerable",
+        '    path: ".pi/skills/auth-helper/SKILL.md"',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const ctx = makeCommandContext(cwd);
+    const warning = "skills.auth-helper.path: not supported yet; the skill name alone selects the skill";
+
+    await commands.get("shiori:doctor").handler("", ctx);
+    const doctor = ctx.notifications.at(-1);
+    assert.equal(doctor.level, "warning");
+    assert.match(doctor.message, /^policyWarnings: 1$/m);
+    assert.ok(doctor.message.includes(`  - ${warning}`));
+
+    await commands.get("shiori:stats").handler("", ctx);
+    assert.deepEqual(readStatsPayload(ctx.notifications.at(-1).message).policyWarnings, [warning]);
+  } finally {
+    await cleanup(cwd, events);
+  }
+});
