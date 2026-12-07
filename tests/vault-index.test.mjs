@@ -238,10 +238,72 @@ test("computeInventoryFingerprint changes when skill files change", async (t) =>
   await mkdir(skillDir, { recursive: true });
 
   const before = await computeInventoryFingerprint(roots);
-  await writeFile(join(skillDir, "SKILL.md"), "---\nname: demo\ndescription: demo\n---\n", "utf8");
+  const skillFile = join(skillDir, "SKILL.md");
+  await writeFile(skillFile, "---\nname: demo\ndescription: demo\n---\n", "utf8");
   const after = await computeInventoryFingerprint(roots);
 
   assert.notEqual(before, after);
+
+  await rm(skillFile);
+  const removed = await computeInventoryFingerprint(roots);
+
+  assert.notEqual(after, removed, "a removed skill file changes the fingerprint too");
+  assert.equal(removed, before, "the emptied tree fingerprints as it did before the file existed");
+});
+
+test("computeInventoryFingerprint stays stable while the tree is unchanged", async (t) => {
+  const root = await vaultFixture(t, "shiori-vault-fingerprint-stable-");
+  const roots = resolveVaultSkillRoots(root);
+  const skillDir = join(root, ".pi", "skills", "demo");
+  await mkdir(skillDir, { recursive: true });
+  await writeFile(join(skillDir, "SKILL.md"), "---\nname: demo\ndescription: demo\n---\n", "utf8");
+
+  const first = await computeInventoryFingerprint(roots);
+  const second = await computeInventoryFingerprint(roots);
+
+  assert.equal(first, second, "an unchanged tree must not refresh the index on every turn");
+  assert.match(first, /SKILL\.md:[\d.]+:\d+/, "each entry carries path, mtimeMs and size");
+});
+
+test("computeInventoryFingerprint changes when a SKILL.md body is rewritten in place", async (t) => {
+  const root = await vaultFixture(t, "shiori-vault-body-edit-");
+  const roots = resolveVaultSkillRoots(root);
+  const skillDir = join(root, ".pi", "skills", "demo");
+  await mkdir(skillDir, { recursive: true });
+  const skillFile = join(skillDir, "SKILL.md");
+  await writeFile(skillFile, "---\nname: demo\ndescription: Initial wording\n---\n# Demo\n", "utf8");
+
+  const policy = await loadPolicy(root);
+  const initial = await refreshSkillInventory(root, policy);
+  const before = initial.fingerprint;
+  assert.equal(
+    initial.index.skills.find((skill) => skill.name === "demo")?.description,
+    "Initial wording",
+  );
+
+  // Same path, different description and different length, so `size` moves even
+  // on a filesystem whose mtime resolution is coarser than the rewrite.
+  await writeFile(
+    skillFile,
+    "---\nname: demo\ndescription: Rewritten wording that is longer than the initial one\n---\n# Demo\n",
+    "utf8",
+  );
+
+  assert.notEqual(
+    await computeInventoryFingerprint(roots),
+    before,
+    "an in-place body edit leaves the path list identical, so mtime and size have to move the fingerprint",
+  );
+  assert.equal(await isInventoryStale(root, policy, before), true);
+
+  const refreshed = await refreshSkillInventory(root, policy, initial.index);
+  assert.equal(
+    refreshed.index.skills.find((skill) => skill.name === "demo")?.description,
+    "Rewritten wording that is longer than the initial one",
+    "the rebuilt index serves the edited description",
+  );
+
+  refreshed.index.close?.();
 });
 
 test("discoverSkillsFromRoots deduplicates by discovery order", async (t) => {
