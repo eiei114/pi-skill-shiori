@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.30] - 2026-12-07
+
+### Fixed
+
+- Refresh the skill index when a `SKILL.md` body changes, not only when its path changes. `computeInventoryFingerprint` hashed the discovered file names per root (`<root>:<path>,…`), so editing an existing `SKILL.md` in place — a new `name`, a new `description`, trigger text added to the policy body — left the fingerprint identical, `isInventoryStale` returned `false`, `ensureIndex` kept the index it already held, and the FTS index served the previous wording for the rest of the session until `/shiori:reload` or a Pi restart. That is the opposite of what `docs/usage.md` promised ("avoids stale search results after local skill edits without restarting Pi"). Each entry now carries the file's `mtimeMs` and `size` next to its path (`<root>:<path>:<mtimeMs>:<size>,…`), so a content rewrite moves at least one of the two while an unchanged tree keeps fingerprinting identically and auto-refresh does not thrash. The rescan stays a shallow walk: one `stat` per discovered `SKILL.md`, no body read, and file contents are still never hashed. `ensureIndex`, `refreshSkillInventory` and the `autoRefreshOnChange: false` opt-out are unchanged. `docs/usage.md` states what the fingerprint observes and names the `stat` cost next to the existing per-turn cost paragraph. Tests cover the in-place rewrite (fingerprint changes, `isInventoryStale` returns `true`, the rebuilt index carries the edited description), fingerprint stability across two consecutive calls on an unchanged tree, and a removed skill file.
+
 ## [0.6.29] - 2026-12-07
 
 ### Fixed

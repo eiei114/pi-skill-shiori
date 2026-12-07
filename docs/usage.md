@@ -40,7 +40,7 @@ An empty root usually means the path exists but holds no `SKILL.md` — a mistyp
 Refresh behavior:
 
 - **Session start** builds the initial inventory and SQLite FTS index.
-- **Auto-refresh** (default) rescans roots before retrieval when any `SKILL.md` path changes. This is a directory walk only; it rebuilds the FTS index when the fingerprint changes.
+- **Auto-refresh** (default) rescans roots before retrieval and rebuilds the FTS index when the inventory fingerprint changes. The fingerprint observes each `SKILL.md` path together with its `mtimeMs` and `size`, so an in-place body edit (a new `name`, `description`, or trigger text) refreshes the index just like an added or removed skill file does. The rescan stays a directory walk plus one `stat` per discovered `SKILL.md`; no skill body is read.
 - **Manual refresh** via `/shiori:reload` always rebuilds the inventory and FTS index immediately.
 - **Failed refresh** keeps the previous index usable. If discovery or fingerprinting rejects (a skill root removed or unreadable between scans, `ENOTDIR`, permissions), Shiori keeps the current inventory and reports `Pi Skill Shiori: inventory refresh failed; keeping the previous index — <message>` once per session through the Pi warning channel; a later successful refresh re-arms the warning. Closing an index without a replacement happens only at session shutdown.
 - **Unreadable skill body** is skipped, not fatal. When a candidate `SKILL.md` cannot be read at load time (`ENOENT`, `EACCES`, `EISDIR`, for example a skill deleted or chmod-ed mid-session), `shiori_recommend` and `/shiori:recommend` still return the readable matches and add one `Skipped N unreadable skill(s): <name> (<reason>)` line to the summary; the reason is a short error code, never file contents or a stack trace. `shiori_load_skill` is unchanged: the explicitly requested skill still fails loudly.
@@ -55,7 +55,7 @@ inventory:
 
 Cost/latency trade-offs:
 
-- Auto-refresh adds a shallow filesystem walk on each agent turn while enabled. It avoids stale search results after local skill edits without restarting Pi.
+- Auto-refresh adds a shallow filesystem walk plus one `stat` per discovered `SKILL.md` on each agent turn while enabled; no file body is read. It avoids stale search results after local skill edits without restarting Pi. That `stat` cost scales with the number of skill files rather than their size, so `autoRefreshOnChange: false` remains the escape hatch for very large vaults.
 - A full refresh rebuilds the SQLite FTS database and scales with total indexed skills and description length. Large vaults with many roots may prefer `autoRefreshOnChange: false` plus explicit `/shiori:reload` after bulk imports.
 - Search stays description-first and policy-aware: only `triggerable` skills become candidates, with FTS ranking over names, descriptions, and policy triggers.
 
