@@ -40,11 +40,19 @@ test("buildFtsQuery quotes a leading-hyphen term", () => {
   assert.equal(buildFtsQuery("-review"), '"-review"*');
 });
 
-/** Temp vault fixture removed when the test finishes. */
+/**
+ * Temp vault fixture removed when the test finishes. Steps passed to `onTeardown` run before the
+ * directory is removed, so an open index is closed first: Windows will not delete a SQLite file
+ * that a live handle still owns, and a bare `rm` after-hook then waits instead of failing.
+ */
 async function vaultFixture(t, prefix) {
   const dir = await mkdtemp(join(tmpdir(), prefix));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
-  return dir;
+  const teardown = [];
+  t.after(async () => {
+    for (const step of teardown.reverse()) await step();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+  return { root: dir, onTeardown: (step) => teardown.push(step) };
 }
 
 async function writeSkill(root, name, description) {
@@ -56,11 +64,11 @@ async function writeSkill(root, name, description) {
 }
 
 test("index.search finds a hyphenated skill name instead of returning []", async (t) => {
-  const root = await vaultFixture(t, "shiori-index-hyphen-");
+  const { root, onTeardown } = await vaultFixture(t, "shiori-index-hyphen-");
   const skill = await writeSkill(root, "git-delegate-review", "Delegate code review to a subagent");
   const policy = await loadPolicy(root);
   const index = await buildSkillIndex(root, [skill], policy);
-  t.after(() => index.close());
+  onTeardown(() => index.close());
   assert.equal(index.retrievalBackend, "sqlite-fts", "fixture expects the SQLite backend");
 
   const hits = index.search("git-delegate", 5).map((hit) => hit.name);
@@ -72,14 +80,14 @@ test("index.search finds a hyphenated skill name instead of returning []", async
 });
 
 test("index.search keeps clean-term hits when one query term is hyphenated", async (t) => {
-  const root = await vaultFixture(t, "shiori-index-mixed-");
+  const { root, onTeardown } = await vaultFixture(t, "shiori-index-mixed-");
   const skills = [
     await writeSkill(root, "git-delegate-review", "Delegate code review to a subagent"),
     await writeSkill(root, "screenshot", "Capture browser screenshots"),
   ];
   const policy = await loadPolicy(root);
   const index = await buildSkillIndex(root, skills, policy);
-  t.after(() => index.close());
+  onTeardown(() => index.close());
   assert.equal(index.retrievalBackend, "sqlite-fts", "fixture expects the SQLite backend");
 
   const hits = index.search("screenshot delegate-review", 5).map((hit) => hit.name);
