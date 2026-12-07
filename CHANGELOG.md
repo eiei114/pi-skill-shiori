@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.29] - 2026-12-07
+
+### Fixed
+
+- Quote hyphenated FTS terms so a skill name with a hyphen still matches. `buildFtsQuery` joined bare terms with `OR`, and FTS5 reads a bare `-` inside a MATCH expression as a column filter, so any hyphenated term (`git-delegate*`, `skill-shiori*`) raised instead of matching; `SkillIndex.search` swallowed the error and the whole query lost its FTS hits, silently degrading prompts like "review the git-delegate output" to the non-FTS scoring pool. Each term is now emitted as a quoted phrase with the prefix star outside the quotes (`"git-delegate"*`), keeping the existing `"` / `'` / `*` stripping inside the quoted form, so punctuation is treated literally and one hyphenated term can no longer empty the FTS result for the clean terms beside it. `extractSearchTerms` (2-character minimum, Japanese splitting) is unchanged. Tests cover hyphen, dot, `+`, `#`, leading-hyphen and mixed clean/hyphenated queries against `buildFtsQuery`, plus real `buildSkillIndex` indexes over temp vaults asserting `index.search` returns the hyphenated skill and keeps clean-term hits in mixed queries.
+
 ## [0.6.28] - 2026-12-05
 
 ### Changed

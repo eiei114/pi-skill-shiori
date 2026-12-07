@@ -129,7 +129,9 @@ export async function buildSkillIndex(cwd: string, skills: SkillRecord[], policy
 export function buildFtsQuery(query: string): string {
   const terms = extractSearchTerms(query);
   if (terms.length === 0) return "";
-  return terms.map((term) => `${escapeFtsTerm(term)}*`).join(" OR ");
+  // Quote each term so FTS5 reads punctuation (notably `-`) literally instead
+  // of as a column filter or syntax; the prefix `*` stays outside the quotes.
+  return terms.map((term) => `"${escapeFtsTerm(term)}"*`).join(" OR ");
 }
 
 export function extractSearchTerms(query: string): string[] {
