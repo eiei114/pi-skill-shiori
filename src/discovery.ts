@@ -115,13 +115,33 @@ export async function discoverSkillsFromRoots(roots: string[]): Promise<SkillRec
   return dedupeByDiscoveryOrder(records);
 }
 
+/**
+ * Fingerprint the inventory as `<root>:<path>:<mtimeMs>:<size>,…` per root.
+ * Paths alone miss an in-place `SKILL.md` rewrite, which leaves the FTS index
+ * serving the previous name and description for the rest of the session, so
+ * each entry carries the file's `mtimeMs` and `size`. Both come from `stat`
+ * during the same shallow walk that already lists the files: no body is read.
+ */
 export async function computeInventoryFingerprint(roots: string[]): Promise<string> {
   const parts: string[] = [];
   for (const root of roots) {
     const files = await findSkillFiles(root);
-    parts.push(`${root}:${files.sort().join(",")}`);
+    const entries = await Promise.all(files.sort().map(fingerprintSkillFile));
+    parts.push(`${root}:${entries.filter((entry) => entry !== undefined).join(",")}`);
   }
   return parts.join("|");
+}
+
+/** One `path:mtimeMs:size` entry, or undefined for a file removed mid-walk. */
+async function fingerprintSkillFile(path: string): Promise<string | undefined> {
+  try {
+    const info = await stat(path);
+    return `${path}:${info.mtimeMs}:${info.size}`;
+  } catch {
+    // Gone between the walk and the stat: the next walk drops the path, which
+    // changes the fingerprint on its own.
+    return undefined;
+  }
 }
 
 export function findDuplicates(records: SkillRecord[]): Map<string, SkillRecord[]> {

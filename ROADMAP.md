@@ -6,7 +6,7 @@ the agent load only the skills that match the current task. This roadmap states
 
 ## Direction
 
-`0.3.x` is a working release. The near-term priority is **stabilization and
+`0.6.x` is a working release. The near-term priority is **stabilization and
 public quality over new feature surface**. Before widening functionality, we
 harden what already ships:
 
@@ -59,7 +59,7 @@ semver classification. Patches default to `patch`; `none` means no package publi
 |---|---|---|---|
 | 1 | Add README status badges (CI, Publish, npm version, npm downloads, License, Pi package, Trusted Publishing) | patch | done |
 | 2 | Add `version:check` CI gate (validate semver and CHANGELOG policy on pull requests) | none | done |
-| 3 | Pin GitHub Actions to commit SHAs in `ci.yml`, `auto-release.yml`, `publish.yml` | none | planned |
+| 3 | Pin GitHub Actions to commit SHAs in `ci.yml`, `auto-release.yml`, `publish.yml` | none | done |
 
 ### Month 2 — Stabilization and design boundaries
 
@@ -72,7 +72,7 @@ semver classification. Patches default to `patch`; `none` means no package publi
 
 | # | Slice | Bump | Status |
 |---|---|---|---|
-| 6 | Add startup/operation timing instrumentation to `/shiori:stats` (Full Index Rebuild + retrieval baseline) | patch | planned |
+| 6 | Add startup/operation timing instrumentation to `/shiori:stats` (Full Index Rebuild + retrieval baseline) | patch | done (`0.6.13`) |
 | 7 | Startup index strategy (incremental / lazy / cached) — needs a design decision before implementation | none | blocked (design) |
 
 ## Integration testing for skill hooks
@@ -99,9 +99,9 @@ Current status against the shared Pi extension OSS policy. Gaps become Month 1 w
 - [x] `auto-release.yml` → `publish.yml` release handoff
 - [x] `package.json` `files` is explicit (no `node_modules`, tests, or local state)
 - [x] No template `example-skill` / `example` / `example-theme` resources shipped
-- [ ] **README status badges** (CI, Publish, npm version, npm downloads, License, Pi package, Trusted Publishing) — *Month 1 #1*
+- [x] **README status badges** (CI, Publish, npm version, npm downloads, License, Pi package, Trusted Publishing) — *Month 1 #1*
 - [x] **`version:check` CI gate** validates semver/CHANGELOG policy on pull requests — *Month 1 #2*
-- [ ] **Pin GitHub Actions to commit SHAs** (currently floating `@v4`) — *Month 1 #3*
+- [x] **Pin GitHub Actions to commit SHAs** (40-character SHAs with `# vX.Y.Z` comments, guarded by `tests/workflows.test.mjs`) — *Month 1 #3*
 
 ## Current backlog integration
 
