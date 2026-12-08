@@ -59,7 +59,7 @@ semver classification. Patches default to `patch`; `none` means no package publi
 |---|---|---|---|
 | 1 | Add README status badges (CI, Publish, npm version, npm downloads, License, Pi package, Trusted Publishing) | patch | done |
 | 2 | Add `version:check` CI gate (validate semver and CHANGELOG policy on pull requests) | none | done |
-| 3 | Pin GitHub Actions to commit SHAs in `ci.yml`, `auto-release.yml`, `publish.yml` | none | planned |
+| 3 | Pin GitHub Actions to commit SHAs in `ci.yml`, `auto-release.yml`, `publish.yml` | none | done |
 
 ### Month 2 — Stabilization and design boundaries
 
@@ -101,7 +101,7 @@ Current status against the shared Pi extension OSS policy. Gaps become Month 1 w
 - [x] No template `example-skill` / `example` / `example-theme` resources shipped
 - [x] **README status badges** (CI, Publish, npm version, npm downloads, License, Pi package, Trusted Publishing) — *Month 1 #1*
 - [x] **`version:check` CI gate** validates semver/CHANGELOG policy on pull requests — *Month 1 #2*
-- [ ] **Pin GitHub Actions to commit SHAs** (currently floating `@v7`) — *Month 1 #3*
+- [x] **Pin GitHub Actions to commit SHAs** (40-character SHAs with `# vX.Y.Z` comments, guarded by `tests/workflows.test.mjs`) — *Month 1 #3*
 
 ## Current backlog integration
 

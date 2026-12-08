@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 
+const workflowsDir = new URL('../.github/workflows/', import.meta.url);
 const autoReleaseWorkflow = new URL('../.github/workflows/auto-release.yml', import.meta.url);
 const ciWorkflow = new URL('../.github/workflows/ci.yml', import.meta.url);
 const changelog = new URL('../CHANGELOG.md', import.meta.url);
@@ -9,6 +10,27 @@ const roadmap = new URL('../ROADMAP.md', import.meta.url);
 const packageJson = new URL('../package.json', import.meta.url);
 const readme = new URL('../README.md', import.meta.url);
 const usageDoc = new URL('../docs/usage.md', import.meta.url);
+
+const pinnedWorkflows = ['auto-release.yml', 'ci.yml', 'publish.yml'];
+
+function usesLines(content) {
+  return content
+    .split(/\r?\n/)
+    .filter((line) => /^\s*(?:-\s*)?uses:\s*\S/.test(line));
+}
+
+function triggerBlock(content) {
+  const lines = content.split(/\r?\n/);
+  const start = lines.indexOf('on:');
+  assert.notEqual(start, -1, 'missing top-level on: block');
+
+  const block = ['on:'];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (lines[i].trim() === '' || !/^[ \t]/.test(lines[i])) break;
+    block.push(lines[i]);
+  }
+  return block.join('\n');
+}
 
 function compareSemver(a, b) {
   const va = a.split('.').map(Number);
@@ -70,6 +92,64 @@ test('CI does not install unused Bun runtime', async () => {
   const workflow = await readFile(ciWorkflow, 'utf8');
 
   assert.doesNotMatch(workflow, /setup-bun/);
+});
+
+test('workflows never use a floating major action tag', async () => {
+  const entries = await readdir(workflowsDir);
+  const workflowFiles = entries.filter((name) => name.endsWith('.yml')).sort();
+  assert.ok(workflowFiles.length > 0, 'expected workflow files under .github/workflows');
+
+  for (const name of workflowFiles) {
+    const content = await readFile(new URL(name, workflowsDir), 'utf8');
+    assert.doesNotMatch(
+      content,
+      /uses:\s*\S+@v\d/,
+      `${name} still references an action by a floating major tag`,
+    );
+  }
+});
+
+test('pinned actions keep a commit SHA and a readable version comment', async () => {
+  for (const name of pinnedWorkflows) {
+    const content = await readFile(new URL(name, workflowsDir), 'utf8');
+    const uses = usesLines(content);
+    assert.ok(uses.length > 0, `${name} is expected to call at least one action`);
+
+    for (const line of uses) {
+      assert.match(
+        line,
+        /^\s*(?:-\s*)?uses:\s*[^\s@]+@[0-9a-f]{40}\s+#\s+v\d+\.\d+\.\d+\s*$/,
+        `${name}: expected <action>@<40-char SHA> # vX.Y.Z, got: ${line.trim()}`,
+      );
+    }
+  }
+});
+
+test('workflow triggers stay unchanged so a pin cannot add a publish path', async () => {
+  const expected = new Map([
+    ['ci.yml', 'on:\n  pull_request:\n  push:\n    branches: [main]'],
+    ['auto-release.yml', 'on:\n  workflow_dispatch:'],
+    [
+      'publish.yml',
+      [
+        'on:',
+        '  push:',
+        '    tags:',
+        "      - 'v*.*.*'",
+        '  workflow_dispatch:',
+        '    inputs:',
+        '      ref:',
+        "        description: 'Git ref to publish (defaults to selected ref)'",
+        '        required: false',
+        '        type: string',
+      ].join('\n'),
+    ],
+  ]);
+
+  for (const [name, block] of expected) {
+    const content = await readFile(new URL(name, workflowsDir), 'utf8');
+    assert.equal(triggerBlock(content), block, `${name}: on: triggers changed`);
+  }
 });
 
 test('CI runs version:check on pull requests', async () => {
