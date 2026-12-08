@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.31] - 2026-12-08
+
+### Changed
+
+- Refresh the `ROADMAP.md` status lines against the shipped `0.6.x` feature set. The Direction section no longer claims `0.3.x` is the working release, the README status-badge item is ticked in the template compliance checklist to match the Month 1 table (`done`), Month 3 #6 timing instrumentation is marked done and names the release it shipped in (`0.6.13`) — the release that added `measureTiming()`/`formatTimingSummary()` to `/shiori:stats` — and the SHA-pinning note names the floating ref actually in use (`@v7`, not `@v4`). The genuinely open items (Month 1 #3 SHA pinning, Month 2 #4 boundary hardening, Month 3 #7 design-blocked startup index strategy) keep their status. Docs-only; no source, test, or workflow change.
+
 ## [0.6.30] - 2026-12-07
 
 ### Fixed
