@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.6.32] - 2026-12-23
+
+### Changed
+
+- Bump the dev/test Pi SDK pins (`@earendil-works/pi-agent-core`, `pi-ai`, `pi-coding-agent`, `pi-tui`) from `1.8.0` to `1.10.0` and regenerate the curated Pi SDK smoke report against the new host. Dev-dependency and verification-report change only; no shipped source change.
+
 ## [0.6.31] - 2026-12-08
 
 ### Changed
