@@ -1,5 +1,4 @@
 import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -20,10 +19,12 @@ import {
   formatLoadedSkillsSummary,
   formatSkippedSkillsNotice,
   formatRecommendKickoffMessage,
-  suppressSkillCatalog,
+  appendPromptSection,
+  suppressHostSkillCatalog,
 } from "./prompt.js";
 import { formatReasonBadgeSuffix } from "./recommendation-reason.js";
 import { retrieveCandidatesExpanded } from "./retrieval-expanded.js";
+import { createTextRows } from "./text-rows.js";
 import type { SkillRecord } from "./types.js";
 
 interface ShioriLoadDetails {
@@ -179,7 +180,8 @@ export default function piSkillShiori(
       );
     }
 
-    const suppression = suppressSkillCatalog(event.systemPrompt, {
+    // Pi passes one string; OMP passes a list of prompt blocks.
+    const suppression = suppressHostSkillCatalog(event.systemPrompt, {
       alwaysVisible: current.policy.alwaysVisible,
       skills: current.skills,
     });
@@ -211,7 +213,7 @@ export default function piSkillShiori(
     const candidateSection = injection ? `\n\n## Pi Skill Shiori Candidates\n\n${injection}\n` : "";
 
     return {
-      systemPrompt: `${suppression.systemPrompt}${candidateSection}`,
+      systemPrompt: appendPromptSection(suppression.systemPrompt, candidateSection),
     };
   });
 
@@ -266,12 +268,12 @@ export default function piSkillShiori(
       const collapsed = skippedCount > 0
         ? `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)} ${theme.fg("warning", `(${skippedCount} unreadable skipped)`)}`
         : `${theme.fg("success", "✓ Shiori")} ${theme.bold(names)}`;
-      if (!expanded) return new Text(collapsed, 0, 0);
+      if (!expanded) return createTextRows(collapsed);
       const query = details?.query ? `\n${theme.fg("dim", details.query)}` : "";
       const skipped = skippedCount > 0
         ? `\n${theme.fg("warning", formatSkippedSkillsNotice(details!.skipped!))}`
         : "";
-      return new Text(`${collapsed}${query}${skipped}`, 0, 0);
+      return createTextRows(`${collapsed}${query}${skipped}`);
     },
   });
 
@@ -307,13 +309,13 @@ export default function piSkillShiori(
     renderResult(result, { expanded }, theme) {
       const details = result.details as Partial<ShioriLoadDetails> | undefined;
       if (!details?.skill) {
-        return new Text(theme.fg("success", "Loaded skill"), 0, 0);
+        return createTextRows(theme.fg("success", "Loaded skill"));
       }
       const size = typeof details.bytes === "number" ? formatBytes(details.bytes) : "unknown size";
       const collapsed = `${theme.fg("success", "✓ Loaded")} ${theme.bold(details.skill)} ${theme.fg("muted", `(${size})`)}`;
-      if (!expanded) return new Text(collapsed, 0, 0);
+      if (!expanded) return createTextRows(collapsed);
       const path = details.path ? `\n${theme.fg("dim", details.path)}` : "";
-      return new Text(`${collapsed}${path}`, 0, 0);
+      return createTextRows(`${collapsed}${path}`);
     },
   });
 

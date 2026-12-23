@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.6.32] - 2026-12-24
+
+### Added
+
+- Load and run in current OMP ([#106](https://github.com/eiei114/pi-skill-shiori/issues/106)). The entrypoint imported `Text` from `@earendil-works/pi-tui`, which OMP no longer provides, so OMP rejected the package before any tool, command, or hook registered. Tool results now render through a small rows object in `src/text-rows.ts` that both hosts draw, with its own word wrapping, and the `@earendil-works/pi-tui` peer dependency is gone.
+- Handle OMP's system prompt in `before_agent_start`. OMP passes a list of prompt blocks where Pi passes one string, which would have made catalog suppression throw. The list shape is kept, candidates are added as a last block, and Zero-Catalog Mode recognizes OMP's `<skills>` listing. Handling of Pi's string prompt is unchanged.
+- Document OMP install, skill folders, and what was checked in README and `docs/usage.md`.
+
 ## [0.6.31] - 2026-12-08
 
 ### Changed

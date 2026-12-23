@@ -4,7 +4,7 @@ Detailed configuration and operational notes for Pi Skill Shiori. For install an
 
 ## Requirements
 
-- Pi Coding Agent with package support
+- Pi Coding Agent with package support, or OMP (see [Using Shiori in OMP](#using-shiori-in-omp))
 - Node.js `>=22.5`
 - `npm`
 
@@ -12,8 +12,26 @@ Pi core packages are peer dependencies and should be supplied by the Pi runtime:
 
 - `@earendil-works/pi-ai`
 - `@earendil-works/pi-coding-agent`
-- `@earendil-works/pi-tui`
 - `typebox`
+
+## Using Shiori in OMP
+
+Install with `omp plugin install pi-skill-shiori`. The policy file, commands, and tools are the same as in Pi. Differences:
+
+- **Skill folders**: Shiori scans the roots listed below, not OMP's own folders. Add those you use, for example:
+
+  ```yaml
+  inventory:
+    roots:
+      - .omp/skills
+      - /absolute/path/to/home/.omp/agent/skills
+  ```
+
+  Do this before you turn on Zero-Catalog Mode. It hides OMP's whole skill listing, including skills Shiori has not indexed.
+- **Zero-Catalog Mode**: Shiori recognizes OMP's `<skills>` listing by the `skill://<name>` instruction line above it. A `<skills>` block without that line is left alone.
+- **Prompt blocks**: OMP passes the system prompt as a list of blocks. Shiori keeps the list and adds its candidates as a last block.
+
+CI does not run OMP. Support was checked by hand with OMP `19.8.12`.
 
 ## Vault-wide skill inventory
 
