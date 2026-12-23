@@ -19,7 +19,7 @@ For maintenance priorities and the phased plan, see [`ROADMAP.md`](ROADMAP.md).
 
 Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with many Agent Skills where the default catalog becomes noisy and expensive. It hides the normal skill catalog when safe, recommends triggerable skills with compact summaries, and loads full `SKILL.md` bodies on demand.
 
-`0.6.32` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
+`0.6.33` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
 
 ## Features
 
@@ -44,7 +44,7 @@ host. It does not run OMP or test every install method listed below.
 ### Global install from npm
 
 ```bash
-pi install npm:pi-skill-shiori@0.6.32
+pi install npm:pi-skill-shiori@0.6.33
 ```
 
 Without a version pin:
@@ -56,7 +56,7 @@ pi install npm:pi-skill-shiori
 ### Project-local install from npm
 
 ```bash
-pi install -l npm:pi-skill-shiori@0.6.32
+pi install -l npm:pi-skill-shiori@0.6.33
 ```
 
 Without a version pin:
@@ -68,7 +68,7 @@ pi install -l npm:pi-skill-shiori
 ### Install from GitHub
 
 ```bash
-pi install git:github.com/eiei114/pi-skill-shiori@v0.6.32
+pi install git:github.com/eiei114/pi-skill-shiori@v0.6.33
 pi install -l git:github.com/eiei114/pi-skill-shiori
 ```
 
@@ -91,7 +91,7 @@ pi install -l /absolute/path/to/pi-skill-shiori
 omp plugin install pi-skill-shiori
 ```
 
-Shiori `0.6.32` and later load in current OMP; earlier versions fail its
+Shiori `0.6.33` and later load in current OMP; earlier versions fail its
 extension validation. Checked by hand with OMP `19.8.12`: loading, both tools
 and their result views, Zero-Catalog Mode, and candidate injection. OMP's own
 skill folders are not scanned by default, so add them to `inventory.roots`. See
