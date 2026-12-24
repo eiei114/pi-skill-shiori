@@ -19,11 +19,11 @@ For maintenance priorities and the phased plan, see [`ROADMAP.md`](ROADMAP.md).
 
 Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with many Agent Skills where the default catalog becomes noisy and expensive. It hides the normal skill catalog when safe, recommends triggerable skills with compact summaries, and loads full `SKILL.md` bodies on demand.
 
-`0.6.32` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
+`0.6.33` is the current working release. Prompt-boundary suppression is intentionally conservative: if Shiori cannot safely recognize a catalog boundary, it leaves the prompt untouched and warns instead of deleting too much.
 
 ## Features
 
-- **Zero-Catalog Mode** — hides the normal skill catalog when Pi exposes one in the system prompt.
+- **Zero-Catalog Mode** — hides the normal skill catalog when Pi or OMP exposes one in the system prompt.
 - **Policy-based retrieval** — treats skills as explicit by default and only candidates skills marked as triggerable.
 - **Compact candidate injection** — injects short skill suggestions instead of full `SKILL.md` files.
 - **On-demand loading** — exposes `shiori_load_skill` so the model can load one selected skill body when needed.
@@ -36,20 +36,15 @@ Pi Skill Shiori is a [Pi](https://pi.dev/) package for vaults or projects with m
 
 ## Install
 
-These commands are for Pi. CI runs `npm run smoke:pi` to check that Shiori
-loads and runs in the pinned Pi host; it does not verify other hosts or test
-every install method listed below.
+The commands in this section are for Pi. For OMP, see [Install in OMP](#install-in-omp).
 
-Shiori imports `Text` from `@earendil-works/pi-tui` when its entrypoint loads,
-even though it only uses `Text` to render tool results. If a host cannot resolve
-that module, Shiori can fail to load before it registers any tools, commands,
-or hooks such as `before_agent_start`. See the open [OMP installation report
-(#106)](https://github.com/eiei114/pi-skill-shiori/issues/106).
+CI runs `npm run smoke:pi` to check that Shiori loads and runs in the pinned Pi
+host. It does not run OMP or test every install method listed below.
 
 ### Global install from npm
 
 ```bash
-pi install npm:pi-skill-shiori@0.6.32
+pi install npm:pi-skill-shiori@0.6.33
 ```
 
 Without a version pin:
@@ -61,7 +56,7 @@ pi install npm:pi-skill-shiori
 ### Project-local install from npm
 
 ```bash
-pi install -l npm:pi-skill-shiori@0.6.32
+pi install -l npm:pi-skill-shiori@0.6.33
 ```
 
 Without a version pin:
@@ -73,7 +68,7 @@ pi install -l npm:pi-skill-shiori
 ### Install from GitHub
 
 ```bash
-pi install git:github.com/eiei114/pi-skill-shiori@v0.6.32
+pi install git:github.com/eiei114/pi-skill-shiori@v0.6.33
 pi install -l git:github.com/eiei114/pi-skill-shiori
 ```
 
@@ -89,6 +84,18 @@ pi -e git:github.com/eiei114/pi-skill-shiori
 ```bash
 pi install -l /absolute/path/to/pi-skill-shiori
 ```
+
+### Install in OMP
+
+```bash
+omp plugin install pi-skill-shiori
+```
+
+Shiori `0.6.33` and later load in current OMP; earlier versions fail its
+extension validation. Checked by hand with OMP `19.8.12`: loading, both tools
+and their result views, Zero-Catalog Mode, and candidate injection. OMP's own
+skill folders are not scanned by default, so add them to `inventory.roots`. See
+[Using Shiori in OMP](docs/usage.md#using-shiori-in-omp).
 
 ## Quick start
 

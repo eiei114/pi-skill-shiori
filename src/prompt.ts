@@ -149,6 +149,87 @@ export function suppressSkillCatalog(
   return { systemPrompt, status: "failed-pattern-not-found" };
 }
 
+/** Suppress the catalog in either host's prompt shape, keeping that shape. */
+export function suppressHostSkillCatalog<T extends string | string[]>(
+  systemPrompt: T,
+  options?: SuppressCatalogOptions,
+): { systemPrompt: T; status: SuppressionStatus } {
+  if (typeof systemPrompt === "string") {
+    return suppressSkillCatalog(systemPrompt, options) as { systemPrompt: T; status: SuppressionStatus };
+  }
+
+  const results = (systemPrompt as string[]).map((block) => suppressOmpCatalogBlock(block, options));
+  // A failure means the prompt was left unchanged, so one unclear block keeps them all.
+  if (results.some((result) => result.status === "failed-pattern-not-found")) {
+    return { systemPrompt, status: "failed-pattern-not-found" };
+  }
+  return {
+    systemPrompt: results.map((result) => result.systemPrompt) as T,
+    status: results.some((result) => result.status === "suppressed") ? "suppressed" : "not-needed",
+  };
+}
+
+/** Append a section to a prompt string, or as its own block to a prompt block list. */
+export function appendPromptSection<T extends string | string[]>(systemPrompt: T, section: string): T {
+  if (!section) return systemPrompt;
+  if (typeof systemPrompt === "string") return (systemPrompt + section) as T;
+  return [...(systemPrompt as string[]), section.trim()] as T;
+}
+
+// OMP introduces its listing with a line that names skill://<name>. Requiring that
+// line keeps an unrelated <skills> block in project instructions untouched.
+const OMP_CATALOG_PATTERN =
+  /(^|\r?\n)([^\r\n]*skill:\/\/<name>[^\r\n]*\r?\n)<skills>\r?\n([\s\S]*?)\r?\n<\/skills>/;
+
+function suppressOmpCatalogBlock(block: string, options?: SuppressCatalogOptions): CatalogSuppressionResult {
+  const match = block.match(OMP_CATALOG_PATTERN);
+  if (!match) {
+    const result = suppressSkillCatalog(block, options);
+    if (result.status === "not-needed" && /skill:\/\/<name>[^\r\n]*\r?\n<skills>/.test(block)) {
+      return { systemPrompt: block, status: "failed-pattern-not-found" };
+    }
+    return result;
+  }
+
+  const [catalog, lead, instruction, body] = match;
+  const { allowlist } = normalizeAlwaysVisible(options?.alwaysVisible ?? []);
+  const entries = new Map<string, string>();
+  for (const entry of body.matchAll(/<skill name="([^"]*)">[\s\S]*?<\/skill>/g)) {
+    entries.set(unescapeXml(entry[1]), entry[0]);
+  }
+  if (entries.size === 0) {
+    for (const entry of body.split(/\r?\n(?=- [^\s:]+: )/)) {
+      const name = entry.match(/^- ([^\s:]+): /)?.[1];
+      if (name) entries.set(name, entry);
+    }
+  }
+
+  const kept: string[] = [];
+  const shioriOnly: string[] = [];
+  for (const name of allowlist) {
+    const listed = entries.get(name);
+    const record = options?.skills.find((skill) => skill.name === name);
+    if (listed) kept.push(listed);
+    else if (record) {
+      // OMP does not know this skill, so it must not sit under the skill://<name> rule.
+      shioriOnly.push(`- ${name}: ${compactDescription(record.description, 240)} Load: shiori_load_skill({ skill: "${name}" })`);
+    }
+  }
+
+  const native = kept.length > 0 ? `${instruction}<skills>\n${kept.join("\n")}\n</skills>\n` : "";
+  // Shiori removes OMP's read-first rule with the listing, so the stub restates it.
+  const replacement = native + [
+    buildHiddenCatalogStub(),
+    "Matching skill from Pi Skill Shiori → MUST load it with shiori_load_skill first.",
+    ...shioriOnly,
+  ].join("\n");
+  const start = match.index ?? 0;
+  return {
+    systemPrompt: block.slice(0, start) + lead + replacement + block.slice(start + catalog.length),
+    status: "suppressed",
+  };
+}
+
 function buildFilteredCatalogReplacement(
   catalogSection: string,
   format: "xml" | "markdown",

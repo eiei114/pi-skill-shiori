@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   formatLoadedSkillsSummary,
   formatRecommendKickoffMessage,
+  appendPromptSection,
+  suppressHostSkillCatalog,
   suppressSkillCatalog,
 } from "../src/prompt.js";
 
@@ -197,4 +199,94 @@ test("suppressSkillCatalog filters markdown catalogs without widening hidden ski
   assert.equal(result.status, "suppressed");
   assert.match(result.systemPrompt, /\*\*pi-skill-shiori\*\*/);
   assert.doesNotMatch(result.systemPrompt, /reddit-research/);
+});
+
+const ompListCatalog = [
+  "⁂ Runtime",
+  "# Skills & Rules",
+  "Matching skill → MUST read skill://<name> first.",
+  "<skills>",
+  "- auth-helper: Helps with auth login flows",
+  "- deploy-kit: Prepares deployments",
+  "</skills>",
+  "",
+  "# Internal URLs",
+].join("\n");
+
+const suppressOptions = (alwaysVisible = [], skills = []) => ({ alwaysVisible, skills });
+
+test("suppressHostSkillCatalog hides OMP's skill listing and keeps the block list", () => {
+  const result = suppressHostSkillCatalog(["first block", ompListCatalog], suppressOptions());
+  assert.equal(result.status, "suppressed");
+  assert.equal(result.systemPrompt.length, 2);
+  assert.equal(result.systemPrompt[0], "first block");
+  assert.doesNotMatch(result.systemPrompt[1], /auth-helper|deploy-kit|<skills>/);
+  assert.match(result.systemPrompt[1], /# Skills & Rules\n### Available skills\nNormal Skill Catalog hidden/);
+  assert.match(result.systemPrompt[1], /MUST load it with shiori_load_skill first\./);
+  assert.match(result.systemPrompt[1], /# Internal URLs$/);
+});
+
+test("suppressHostSkillCatalog keeps always-visible skills in both OMP listing formats", () => {
+  const xml = [
+    "If a skill applies, you MUST read `skill://<name>` before proceeding.",
+    "<skills>",
+    '<skill name="auth-helper">',
+    "Helps with auth login flows",
+    "</skill>",
+    '<skill name="deploy-kit">',
+    "Prepares deployments",
+    "</skill>",
+    "</skills>",
+  ].join("\n");
+  for (const catalog of [ompListCatalog, xml]) {
+    const result = suppressHostSkillCatalog(
+      [catalog],
+      suppressOptions(["deploy-kit", "local-only"], [
+        { name: "local-only", description: "Known to Shiori only", path: "/x/SKILL.md" },
+      ]),
+    );
+    assert.equal(result.status, "suppressed");
+    assert.match(result.systemPrompt[0], /skill:\/\/<name>/);
+    assert.match(result.systemPrompt[0], /Prepares deployments/);
+    const [native, shiori] = result.systemPrompt[0].split("</skills>");
+    assert.doesNotMatch(native, /local-only/, "OMP cannot resolve skill://local-only");
+    assert.match(shiori, /MUST load it with shiori_load_skill first\.\n- local-only: .*shiori_load_skill\(\{ skill: "local-only" \}\)/);
+    assert.doesNotMatch(result.systemPrompt[0], /auth-helper/);
+  }
+});
+
+test("suppressHostSkillCatalog leaves unrelated or unclosed <skills> text alone", () => {
+  const unrelated = ["# Team notes\n<skills>\n- cooking: pasta\n</skills>"];
+  assert.deepEqual(suppressHostSkillCatalog(unrelated, suppressOptions()), {
+    systemPrompt: unrelated,
+    status: "not-needed",
+  });
+  const unclosed = ["Read skill://<name> first.\n<skills>\n- a: b"];
+  assert.deepEqual(suppressHostSkillCatalog(unclosed, suppressOptions()), {
+    systemPrompt: unclosed,
+    status: "failed-pattern-not-found",
+  });
+});
+
+test("suppressHostSkillCatalog changes no block when one boundary is unclear", () => {
+  const blocks = [ompListCatalog, "Read skill://<name> first.\n<skills>\n- a: b"];
+  assert.deepEqual(suppressHostSkillCatalog(blocks, suppressOptions()), {
+    systemPrompt: blocks,
+    status: "failed-pattern-not-found",
+  });
+});
+
+test("suppressHostSkillCatalog keeps Pi's string prompt behaviour", () => {
+  const prompt = `Prefix${sampleXmlCatalog()}`;
+  assert.deepEqual(
+    suppressHostSkillCatalog(prompt, suppressOptions()),
+    suppressSkillCatalog(prompt, suppressOptions()),
+  );
+  assert.equal(suppressHostSkillCatalog(ompListCatalog, suppressOptions()).status, "not-needed");
+});
+
+test("appendPromptSection keeps the prompt shape", () => {
+  assert.equal(appendPromptSection("a", "\n\nb\n"), "a\n\nb\n");
+  assert.deepEqual(appendPromptSection(["a"], "\n\nb\n"), ["a", "b"]);
+  assert.deepEqual(appendPromptSection(["a"], ""), ["a"]);
 });
