@@ -222,6 +222,7 @@ test("suppressHostSkillCatalog hides OMP's skill listing and keeps the block lis
   assert.equal(result.systemPrompt[0], "first block");
   assert.doesNotMatch(result.systemPrompt[1], /auth-helper|deploy-kit|<skills>/);
   assert.match(result.systemPrompt[1], /# Skills & Rules\n### Available skills\nNormal Skill Catalog hidden/);
+  assert.match(result.systemPrompt[1], /MUST load it with shiori_load_skill first\./);
   assert.match(result.systemPrompt[1], /# Internal URLs$/);
 });
 
@@ -247,7 +248,9 @@ test("suppressHostSkillCatalog keeps always-visible skills in both OMP listing f
     assert.equal(result.status, "suppressed");
     assert.match(result.systemPrompt[0], /skill:\/\/<name>/);
     assert.match(result.systemPrompt[0], /Prepares deployments/);
-    assert.match(result.systemPrompt[0], /shiori_load_skill\(\{ skill: "local-only" \}\)/);
+    const [native, shiori] = result.systemPrompt[0].split("</skills>");
+    assert.doesNotMatch(native, /local-only/, "OMP cannot resolve skill://local-only");
+    assert.match(shiori, /MUST load it with shiori_load_skill first\.\n- local-only: .*shiori_load_skill\(\{ skill: "local-only" \}\)/);
     assert.doesNotMatch(result.systemPrompt[0], /auth-helper/);
   }
 });
@@ -261,6 +264,14 @@ test("suppressHostSkillCatalog leaves unrelated or unclosed <skills> text alone"
   const unclosed = ["Read skill://<name> first.\n<skills>\n- a: b"];
   assert.deepEqual(suppressHostSkillCatalog(unclosed, suppressOptions()), {
     systemPrompt: unclosed,
+    status: "failed-pattern-not-found",
+  });
+});
+
+test("suppressHostSkillCatalog changes no block when one boundary is unclear", () => {
+  const blocks = [ompListCatalog, "Read skill://<name> first.\n<skills>\n- a: b"];
+  assert.deepEqual(suppressHostSkillCatalog(blocks, suppressOptions()), {
+    systemPrompt: blocks,
     status: "failed-pattern-not-found",
   });
 });

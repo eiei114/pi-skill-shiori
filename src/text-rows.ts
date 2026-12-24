@@ -26,6 +26,8 @@ interface Cell {
 const TOKEN_PATTERN = /\x1b\[[0-9;:]*m|[^\x1b]+|\x1b/g;
 const CONTROL_PATTERN = /[\x00-\x1f\x7f-\x9f]/g;
 const ZERO_WIDTH_PATTERN = /^[\p{Mn}\p{Me}\p{Cf}]$/u;
+// Nonspacing marks that Pi still counts as one column.
+const SPACING_MARK_PATTERN = /^[\u065f\u102b\u102c\u1031\u1033-\u1035\u1038\u103a-\u103e]$/u;
 // ASCII, Latin, Greek, Cyrillic, general punctuation, box drawing and the check mark.
 const NARROW_PATTERN = /^[\x20-\x7e\u00a0-\u024f\u0370-\u052f\u2010-\u2027\u2030-\u205e\u2500-\u259f\u2713]$/u;
 // Closes foreground color and bold/dim only, so a background the host drew stays.
@@ -61,7 +63,7 @@ export function wrapStyledText(text: string, width: number): string[] {
       rowStyles += cells.filter((cell) => cell.text.startsWith("\x1b[")).map((cell) => cell.text).join("");
     };
 
-    for (const cell of toCells(line)) {
+    for (const cell of toCells(line, limit)) {
       if (rowWidth + cell.width > limit && rowWidth > 0) {
         if (cell.space) {
           // The break replaces the space.
@@ -91,7 +93,7 @@ export function wrapStyledText(text: string, width: number): string[] {
   return rows;
 }
 
-function toCells(line: string): Cell[] {
+function toCells(line: string, limit: number): Cell[] {
   const cells: Cell[] = [];
   for (const [token] of line.matchAll(TOKEN_PATTERN)) {
     if (token.startsWith("\x1b[")) {
@@ -99,7 +101,10 @@ function toCells(line: string): Cell[] {
       continue;
     }
     for (const { segment } of graphemes.segment(token.replace(CONTROL_PATTERN, ""))) {
-      cells.push({ text: segment, width: maxCellWidth(segment), space: segment === " " });
+      const width = maxCellWidth(segment);
+      // A character wider than a whole row cannot be drawn at this width.
+      if (width > limit) cells.push({ text: "…", width: 1, space: false });
+      else cells.push({ text: segment, width, space: segment === " " });
     }
   }
   return cells;
@@ -122,7 +127,7 @@ function maxCellWidth(grapheme: string): number {
   if (grapheme.includes("\ufe0f")) return 2 * [...grapheme].length;
   let width = 0;
   for (const char of grapheme) {
-    if (ZERO_WIDTH_PATTERN.test(char)) continue;
+    if (ZERO_WIDTH_PATTERN.test(char) && !SPACING_MARK_PATTERN.test(char)) continue;
     width += NARROW_PATTERN.test(char) ? 1 : 2;
   }
   return width;

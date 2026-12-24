@@ -27,9 +27,9 @@ Install with `omp plugin install pi-skill-shiori`. The policy file, commands, an
       - /absolute/path/to/home/.omp/agent/skills
   ```
 
-  Do this before you turn on Zero-Catalog Mode. It hides OMP's whole skill listing, including skills Shiori has not indexed.
-- **Zero-Catalog Mode**: Shiori recognizes OMP's `<skills>` listing by the `skill://<name>` instruction line above it. A `<skills>` block without that line is left alone.
-- **Prompt blocks**: OMP passes the system prompt as a list of blocks. Shiori keeps the list and adds its candidates as a last block.
+  Do this before you turn on Zero-Catalog Mode. It hides every skill OMP lists, including skills Shiori has not indexed, except those named in `alwaysVisible`.
+- **Zero-Catalog Mode**: Shiori recognizes OMP's `<skills>` listing by the `skill://<name>` instruction line above it. A `<skills>` block without that line is left alone. Pi's catalog formats, such as `<available_skills>`, are recognized in OMP prompts too.
+- **Prompt blocks**: OMP passes the system prompt as a list of blocks. Shiori keeps the list and adds its candidates as a last block. If any block has a catalog whose boundary is unclear, no block is changed.
 
 CI does not run OMP. Support was checked by hand with OMP `19.8.12`.
 

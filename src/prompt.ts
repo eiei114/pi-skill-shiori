@@ -159,14 +159,13 @@ export function suppressHostSkillCatalog<T extends string | string[]>(
   }
 
   const results = (systemPrompt as string[]).map((block) => suppressOmpCatalogBlock(block, options));
-  const statuses = results.map((result) => result.status);
+  // A failure means the prompt was left unchanged, so one unclear block keeps them all.
+  if (results.some((result) => result.status === "failed-pattern-not-found")) {
+    return { systemPrompt, status: "failed-pattern-not-found" };
+  }
   return {
     systemPrompt: results.map((result) => result.systemPrompt) as T,
-    status: statuses.includes("failed-pattern-not-found")
-      ? "failed-pattern-not-found"
-      : statuses.includes("suppressed")
-        ? "suppressed"
-        : "not-needed",
+    status: results.some((result) => result.status === "suppressed") ? "suppressed" : "not-needed",
   };
 }
 
@@ -206,19 +205,24 @@ function suppressOmpCatalogBlock(block: string, options?: SuppressCatalogOptions
   }
 
   const kept: string[] = [];
+  const shioriOnly: string[] = [];
   for (const name of allowlist) {
     const listed = entries.get(name);
     const record = options?.skills.find((skill) => skill.name === name);
     if (listed) kept.push(listed);
     else if (record) {
-      // OMP does not know this skill, so skill://<name> would not resolve it.
-      kept.push(`- ${name}: ${compactDescription(record.description, 240)} Load: shiori_load_skill({ skill: "${name}" })`);
+      // OMP does not know this skill, so it must not sit under the skill://<name> rule.
+      shioriOnly.push(`- ${name}: ${compactDescription(record.description, 240)} Load: shiori_load_skill({ skill: "${name}" })`);
     }
   }
 
-  const replacement = kept.length > 0
-    ? `${instruction}<skills>\n${kept.join("\n")}\n</skills>`
-    : buildHiddenCatalogStub();
+  const native = kept.length > 0 ? `${instruction}<skills>\n${kept.join("\n")}\n</skills>\n` : "";
+  // Shiori removes OMP's read-first rule with the listing, so the stub restates it.
+  const replacement = native + [
+    buildHiddenCatalogStub(),
+    "Matching skill from Pi Skill Shiori → MUST load it with shiori_load_skill first.",
+    ...shioriOnly,
+  ].join("\n");
   const start = match.index ?? 0;
   return {
     systemPrompt: block.slice(0, start) + lead + replacement + block.slice(start + catalog.length),

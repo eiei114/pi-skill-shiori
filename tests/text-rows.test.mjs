@@ -18,15 +18,32 @@ test("wrapStyledText rows never exceed the width as Pi measures it", () => {
     "✓ Shiori browser-scraping [trigger], reddit-research [description]",
     "/Users/名前/スキル/とても長いパス/SKILL.md を読み込みました",
     "👩‍👩‍👧‍👦 family ✓️ 🇯🇵 flag e\u0301 กำ नमस्ते ｶﾞ ﷽",
+    "a\u065f".repeat(20),
     "\tindented\ttabs and trailing   spaces   ",
   ];
   for (const sample of samples) {
-    for (let width = 8; width <= 60; width += 1) {
+    for (let width = 1; width <= 60; width += 1) {
       for (const row of wrapStyledText(`\x1b[32m${sample}\x1b[39m`, width)) {
         assert.ok(visibleWidth(row) <= width, `${JSON.stringify(row)} is wider than ${width}`);
       }
     }
   }
+});
+
+test("wrapStyledText never counts a mark or format character narrower than Pi does", () => {
+  for (let code = 0xa0; code <= 0x1ffff; code += 1) {
+    const char = String.fromCodePoint(code);
+    if (!/[\p{M}\p{Cf}]/u.test(char)) continue;
+    const text = `a${char}`.repeat(4);
+    for (const row of wrapStyledText(text, 4)) {
+      assert.ok(visibleWidth(row) <= 4, `U+${code.toString(16)}`);
+    }
+  }
+});
+
+test("wrapStyledText replaces a character wider than the row", () => {
+  assert.deepEqual(wrapStyledText("界a", 1), ["…", "a"]);
+  assert.deepEqual(wrapStyledText("界a", 2), ["界", "a"]);
 });
 
 test("wrapStyledText keeps all text and carries styles onto wrapped rows", () => {
